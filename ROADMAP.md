@@ -93,3 +93,36 @@ We specifically chose **`LFM3-VL-2B`** (a native vision-language model) instead 
 4. **Automated Simulation Evaluation Harness**
    - A CLI script (`eval_emergence.py`) that fast-forwards 100 ticks headlessly and reports quantitative health metrics: vocabulary diversity, silence ratio, zone mobility entropy, social interaction density, action validity rate, and memory recall rate — making prompt/agent tuning scientific instead of guesswork.
 
+
+---
+
+## Track 6: Wave 2 — Self-Referential Art, Mysteries, Living Ecology & Cluster Pulse ✨
+
+Wave 1 built a rock-solid engine (43 passing tests, painterly canvas, SSE, audio, and anti-loop psychology that cut looping from 25.1% → 6.1%). Wave 2 turns the garden into a living, self-referential, homelab-connected story world:
+
+1. **Self-Referential Illustrated Chronicle Loop (.16:18080 Qwen-Image → LFM3-VL Critique)** 🎨
+   - After Midnight Chronicle generation (or manual POST /api/chronicle/now), optionally call local LAN Qwen-Image-2.1 proxy (QWEN_IMG_URL, default http://192.168.124.16:18080/v1/images/generations) with a distilled ink-wash / ukiyo-e illustration prompt derived from the day's headline, summary, and poem (non-blocking background thread, fail-gracefully if .16 is busy/offline).
+   - Save the resulting PNG into data/drops/chronicle_day{N}.png, attach image_path to the chronicles table (idempotent migration!), display it inside the Daily Chronicle card and Zine export, AND pin it to the **Gallery Easel** the next morning so residents inspect their own illustrated history using **LFM3-VL-2B Vision** and critique how they were drawn!
+   - Contract for .16:18080: POST /v1/images/generations with {"prompt": "...", "size": "768x768", "response_format": "b64_json"} → returns {"data": [{"b64_json": "..."}]} (~26s wall time; use 	imeout=90 in a background worker thread so simulation ticks never stall).
+
+2. **Multi-Day Emergent Mysteries (3-Clue Story Arcs)** 🕵️
+   - Every 2–3 simulated days (or triggered via a Gardener "Start Mystery" button), quietly seed a lightweight 3-clue mystery across different zones (e.g., *The Missing Tea Ladle*, *Who Rang the Midnight Bell?*, *Half a Map Mochi Carried Home*, *The Scale of the Ninth Koi*).
+   - Drop physical clue items + cryptic noticeboard fragments without scripting outcomes — let residents discover clues, gossip, pin theories, and resolve (or hilariously mis-solve!) the mystery into a lasting Garden Legend saved in memories and chronicles.
+
+3. **Simple Item Crafting & Living Garden Ecology** 🌱
+   - **Crafting**: Residents carrying or standing near compatible items can craft persistent garden artifacts (e.g., allen pine needles + warm water → *Pine-Needle Specialty Tea*; rass scrap + bamboo twig → *New Wind Chime*; 3 old noticeboard slips → Moqian binds a *Book of Garden Rumors* placed in the Old Book Cabin that actually summarizes real past notices when read!).
+   - **Ecology**: Multi-tick weather persistence visibly grows the garden — consecutive rain grows fresh moss on sand-court boulders and blooms lotus buds in the koi pond; autumn breeze piles swept leaves on the bamboo path; residents notice and react to ecological milestones.
+
+4. **Homelab Cluster Barometer (.16:18099/api/cluster → Garden Atmosphere)** 🌉
+   - Optional toggle ("Cluster Sync Mode") polling CLUSTER_URL (default http://192.168.124.16:18099/api/cluster, every 60s, fail-gracefully) to turn real homelab telemetry into gentle poetic metaphors:
+     - High node temps / heavy load → warm humid afternoon or distant rolling thunder;
+     - .22 RTX 5060 active & producing new feed milestones (e.g. every +500 images) → automatic "Postman Delivery" dropping a fresh .16 postcard into the garden easel;
+     - Quiet late-night cluster → crisp starry sky with extra fireflies.
+   - Turns the Zen Garden into a serene ambient screensaver for the entire 7-node homelab.
+
+5. **Real-Model Loop & Dialogue Polish (Closing Open Findings from 	odo.md)** 🔧
+   - **L3 Graded Topic Intervention + Multi-Facet Personas**: Rotate persona facets instead of repeating the resident's obsession word every tick, and temporarily hide looped topic words from context when a resident's topic score spikes.
+   - **ACTION: walk_to_<zone> Fallback**: When a 2B resident writes MOVE: stay but puts a valid destination zone in ACTION (e.g. walk_to_tea_pavilion), automatically execute the move in code.
+   - **Dialogue Micro-Loop Polish**: Strip accidental echoed speaker prefixes (e.g. "Shuyu: The koi could be..." when replying to Shuyu) in ngine_social.py so speech bubbles stay natural.
+   - **Richer Character Life in scene.js**: Add seated postures on veranda/pavilion cushions, gentle action animations (raking, pouring tea, fishing ripples), and soft directional shadows synced to the sun/moon arc.
+   - **Thirst & Habituation Tuning**: Clearer pavilion state hints (	ea pot is cold, brew_tea first) and tuned world_rules.habituate threshold so futile turns feel playful without excessive refusal.

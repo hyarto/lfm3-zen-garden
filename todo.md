@@ -117,3 +117,12 @@ Re-measure after any change to prompts or world rules.
   (without `--cache-ram 0` the server grows past 3.5 GB and swaps). Rescore a saved run: `--score run.sqlite3`.
   GGUF/CPU is not the MLX 6-bit path, so absolute numbers will differ on the M4.
 
+
+## Wave 2 — Self-Referential Art, Mysteries, Ecology & Cluster Barometer (Track 6)
+- [ ] W2-1 Strip echoed speaker prefixes (<Name>: ...) in conversation micro-loop replies (ngine_social.py) + fallback move when ACTION names a target zone with MOVE: stay (garden_engine.py)
+- [ ] W2-2 L3 graded topic-loop intervention + multi-facet rotating persona lines + tune thirst/habituation & re-run val_emergence.py
+- [ ] W2-3 Self-referential Chronicle Illustrator: async call to QWEN_IMG_URL (http://192.168.124.16:18080/v1/images/generations) after chronicle creation → save PNG, show in Chronicle card & Zine, pin to Gallery Easel for next-day LFM3-VL Vision critique (mockable in tests!)
+- [ ] W2-4 Multi-day 3-clue Emergent Mysteries (e.g. Missing Tea Ladle / Midnight Bell / Mochi's Half-Map / Ninth Koi Scale) + Gardener trigger button + resolution into Garden Legends
+- [ ] W2-5 Simple Crafting (pine-needle tea, new wind chime, Moqian's *Book of Garden Rumors* bound from real notices) + Living Ecology (rain-grown moss, blooming lotus, leaf piles)
+- [ ] W2-6 Homelab Cluster Barometer (optional toggle polling CLUSTER_URL=http://192.168.124.16:18099/api/cluster → weather/thunder/firefly metaphors + auto-postcard milestone deliveries)
+- [ ] W2-7 Painterly character life in scene.js: seated postures, raking/tea-pouring micro-animations, soft sun/moon directional shadows
