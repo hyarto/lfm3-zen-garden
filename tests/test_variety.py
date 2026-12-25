@@ -51,6 +51,9 @@ class WorldTests(unittest.TestCase):
         eng = make_engine()
         self.assertEqual(self.act(eng, "rake_sand", "sand_court")[0], "rake_sand")
         kind, detail, _ = self.act(eng, "rake_sand", "sand_court")
+        self.assertEqual(kind, "rake_sand")  # an encore still works, with a twist
+        self.assertIn("stray curl", detail)
+        kind, detail, _ = self.act(eng, "rake_sand", "sand_court")
         self.assertEqual(kind, "futile_rake_sand")
         self.assertIn("already perfect", detail)
         self.assertIn("already perfect", eng.db.get_kv("outcome:shizhou")["en"])

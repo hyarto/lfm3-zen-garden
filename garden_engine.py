@@ -17,6 +17,7 @@ import urllib.request
 from typing import Optional
 
 import agent_mind as mind
+import intervention
 import loop_score
 import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
@@ -484,9 +485,22 @@ class GardenEngine(SocialMixin):
         lang: str,
         bell_recent: bool,
         vision_item: Optional[dict] = None,
+        iv: Optional[dict] = None,
     ) -> str:
         cur_z = zones_map[res["zone_id"]]
         is_zh = lang == "zh"
+        iv = iv or {"level": 0, "hot": set(), "action": ""}
+        hot = iv["hot"]
+        # a looped topic is not shown back to the resident: not in notices, memories, chat or neighbours' lines
+        notices = [n for n in notices if not intervention.mentions(n["content"], hot)]
+        memories = [m for m in memories if not intervention.mentions(m["content"], hot)]
+        recent_zone_events = [e for e in recent_zone_events
+                              if not intervention.mentions(e["say"] or e["action_detail"], hot)]
+        if hot:
+            residents = [{**r, "last_say": "" if intervention.mentions(r.get("last_say", ""), hot) else r.get("last_say", ""),
+                          "last_action": "" if intervention.mentions(r.get("last_action", ""), hot) else r.get("last_action", "")}
+                         for r in residents]
+        persona = intervention.persona(res, is_zh, int(self.db.get_kv("tick", 0)), hot)
         z_name = cur_z["name_zh"] if is_zh else cur_z["name_en"]
         others_here = [r for r in residents if r["zone_id"] == res["zone_id"] and r["id"] != res["id"]]
         others_str = (
@@ -553,16 +567,19 @@ class GardenEngine(SocialMixin):
         own = self.db.list_events(limit=30, resident_id=res["id"])
         recent_keys = {loop_score.action_key(e) for e in loop_score.own_turns(own)[:world_rules.HABIT_WINDOW]}
         actions = world_rules.offer(actions, needs, cur_z["state"], recent_keys, self.rng)
+        if iv["level"] >= 2:  # the worn-out action leaves the menu (unless the world really needs it)
+            actions = [a for a in actions if world_rules.offered_key(a[0]) != iv["action"]
+                       or world_rules.needs_world_repair(iv["action"], cur_z["state"])] or [("wander", "出去走走")]
         if cur_z["id"] in ("tea_pavilion", "rain_veranda", "noticeboard") and self.rng.random() < 0.12:
             actions.append(("start_ritual:<name of a new garden ritual>", "start_ritual:<新仪式名>"))
         zone_actions_en = ", ".join(a[0] for a in actions)
         zone_actions_zh = ", ".join(a[1] for a in actions)
         visited = {e["zone_id"] for e in own[:12]} | {cur_z["id"]}
         fresh = sorted(set(zones_map) - visited) or sorted(set(zones_map) - {cur_z["id"]})
-        need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh)
+        need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh, cur_z["state"])
         need_str = ("\n" + ("；" if is_zh else ". ").join(need_lines)) if need_lines else ""
 
-        show_quirk = self.rng.random() < mind.QUIRK_CHANCE
+        show_quirk = self.rng.random() < mind.QUIRK_CHANCE and not intervention.mentions(res["quirk_zh" if is_zh else "quirk_en"], hot)
         if is_zh:
             vision_hint = (
                 f"\n你眼前正放着园丁留下的图片物件「{vision_item['name']}」，请结合你看到的真实画面做出反应！"
@@ -571,7 +588,7 @@ class GardenEngine(SocialMixin):
             )
             return (
                 f"你是禅定花园里的居民「{res['name_zh']}」（{res['role_zh']}）。\n"
-                f"性格：{res['persona_zh']}\n" + (f"小怪癖：{res['quirk_zh']}\n" if show_quirk else "")
+                f"性格：{persona}\n" + (f"小怪癖：{res['quirk_zh']}\n" if show_quirk else "")
                 + f"时间：第{day}天 {t_str}（{phase}），天气：{WEATHER_ZH.get(weather, weather)}"
                 + ("，刚才庭院铜钟响了一声。" if bell_recent else "。")
                 + f"\n当前位置：{z_name}（{cur_z['id']}），状态：{z_state_str}"
@@ -595,7 +612,7 @@ class GardenEngine(SocialMixin):
         )
         return (
             f"You are {res['name_en']} ({res['role_en']}) living in a tiny Zen Garden.\n"
-            f"Personality: {res['persona_en']}\n" + (f"Quirk: {res['quirk_en']}\n" if show_quirk else "")
+            f"Personality: {persona}\n" + (f"Quirk: {res['quirk_en']}\n" if show_quirk else "")
             + f"Time: Day {day}, {t_str} ({phase}) | Weather: {weather}"
             + (" | A deep temple bell just rang!" if bell_recent else "")
             + f"\nCurrent Zone: {z_name} [{cur_z['id']}] | State: {z_state_str}"
@@ -765,6 +782,10 @@ class GardenEngine(SocialMixin):
 
         return act_type, act_detail, mood
 
+    def _somewhere_new(self, res: dict, valid_zones: set[str]) -> str:
+        seen = {e["zone_id"] for e in self.db.list_events(limit=12, resident_id=res["id"])} | {res["zone_id"]}
+        return self.rng.choice(sorted(valid_zones - seen) or sorted(valid_zones - {res["zone_id"]}))
+
     def needs_for(self, res_id: str) -> dict:
         return self.db.get_kv(f"needs:{res_id}") or world_rules.initial_needs(res_id)
 
@@ -826,6 +847,8 @@ class GardenEngine(SocialMixin):
                         vision_targets[res["id"]] = it
                         break
 
+            assessed = {r["id"]: intervention.assess(self.db.list_events(limit=30, resident_id=r["id"]))
+                        for r in residents}
             text_residents = []
             text_prompts = []
             raw_replies: dict[str, str] = {}
@@ -843,12 +866,17 @@ class GardenEngine(SocialMixin):
                 prompt = self._build_resident_prompt(
                     res, zones_map, residents, items, notices, recent_ev, mems, rels,
                     day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
+                    iv=assessed[res["id"]],
                 )
-                extra = self._extra_context(res, hh, tick, lang)
+                hot = assessed[res["id"]]["hot"]
+                extra = "\n".join(l for l in self._extra_context(res, hh, tick, lang).split("\n")
+                                  if not intervention.mentions(l, hot)).strip("\n")
+                extra = extra + "\n" if extra else ""
                 outcome = self.db.get_kv(f"outcome:{res['id']}")
                 if outcome and tick - outcome["tick"] > 1:
                     outcome = None
-                done = mind.recap(res.get("last_action", ""), res.get("last_say", ""), outcome, lang == "zh")
+                done = mind.recap(*("" if intervention.mentions(res.get(k, ""), hot) else res.get(k, "")
+                                    for k in ("last_action", "last_say")), outcome, lang == "zh")
                 if done:
                     extra += done + "\n"
                 if extra:
@@ -885,6 +913,8 @@ class GardenEngine(SocialMixin):
             residents_by_zone: dict[str, list[dict]] = {z: [] for z in valid_zones}
             for res in residents:
                 pr = parse_resident_reply(raw_replies.get(res["id"], ""), valid_zones, res["zone_id"])
+                if assessed[res["id"]]["level"] >= 3 and pr["target_zone"] == res["zone_id"]:
+                    pr["target_zone"] = self._somewhere_new(res, valid_zones)
                 parsed_map[res["id"]] = pr
                 residents_by_zone[pr["target_zone"]].append(res)
 

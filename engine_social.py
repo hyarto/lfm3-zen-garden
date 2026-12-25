@@ -9,6 +9,7 @@ import uuid
 import urllib.request
 
 import agent_mind as mind
+import intervention
 from snapshot import render_zone
 
 GALLERY_ZONE = "gallery_easel"
@@ -47,6 +48,10 @@ def speaker_names(residents) -> tuple:
 
 
 class SocialMixin:
+    def _persona(self, res: dict, zh: bool) -> str:
+        hot = intervention.assess(self.db.list_events(limit=30, resident_id=res["id"]))["hot"]
+        return intervention.persona(res, zh, int(self.db.get_kv("tick", 0)), hot)
+
     # ---- events helper
     def _emit(self, res: dict, say: str, action_type: str, detail: str, thought: str = "", vision: bool = False) -> dict:
         from garden_engine import sim_clock
@@ -89,12 +94,12 @@ class SocialMixin:
             aff = next((r["affinity"] for r in self.db.list_relationships(listener["id"])
                         if r["res_b"] == speaker["id"]), 0.0)
             if lang == "zh":
-                prompt = (f"你是「{listener['name_zh']}」。性格：{listener['persona_zh']}\n"
+                prompt = (f"你是「{listener['name_zh']}」。性格：{self._persona(listener, True)}\n"
                           f"你对{speaker['name_zh']}的态度：{mind.feeling(aff, True)}\n"
                           "对话：\n" + "\n".join(heard[-4:]) +
                           "\n接一句简短自然的话（要有新内容，别复述），或 SILENT。")
             else:
-                prompt = (f"You are {listener['name_en']}. Personality: {listener['persona_en']}\n"
+                prompt = (f"You are {listener['name_en']}. Personality: {self._persona(listener, False)}\n"
                           f"Your view of {speaker['name_en']}: {mind.feeling(aff, False)}\n"
                           "Conversation so far:\n" + "\n".join(heard[-4:]) +
                           "\nReply with ONE short spoken line that adds something new (do not repeat), or SILENT.")

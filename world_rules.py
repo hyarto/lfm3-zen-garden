@@ -20,6 +20,13 @@ _COUNT_TWISTS = [
 ]
 
 
+_ENCORE = {
+    "rake_sand": ("You add one stray curl to the lines, on purpose this time", "你故意在沙纹上添了一道小弯"),
+    "brew_tea": ("You top up the pot; now it smells faintly of something else", "你续了点水，茶味变得有点古怪"),
+    "repair_chime": ("One more twist and the chime plays a new note", "再拧一下，风铃换了个音"),
+}
+
+
 def needs_world_repair(kind: str, state: dict) -> bool:
     """Something is actually wrong, so doing it (again) is real work."""
     return ((kind == "rake_sand" and state.get("sand") in ("footprinted", "rain_washed"))
@@ -44,6 +51,8 @@ def habituate(kind: str, times: int, state: dict, thirst: float, zone_id: str,
         return "futile", "The koi are full; the crumbs just float there", "锦鲤吃撑了，鱼食漂在水面没人理"
     if not times:
         return "ok", "", ""
+    if times == 1 and kind in _ENCORE:  # once more still works, a little differently
+        return ("twist", *_ENCORE[kind])
     if kind == "rake_sand":
         return "futile", "The sand lines are already perfect; the rake only hovers", "沙纹已经很完美了，耙子悬着下不去手"
     if kind == "brew_tea":
@@ -105,14 +114,21 @@ def offer(actions: list[tuple[str, str]], needs: dict, state: dict, recent_keys:
         out = [a for a in out if offered_key(a[0]) not in recent_keys or
                needs_world_repair(offered_key(a[0]), state)]
     rng.shuffle(out)
+    if needs["thirst"] >= THIRSTY:  # a small model favours what comes first
+        first = "brew_tea" if state.get("tea_pot") in _DRY_POT else "drink_tea"
+        out.sort(key=lambda a: a[0] != first)
     return out or [("wander", "出去走走")]
 
 
-def hints(needs: dict, zone_id: str, destination: str, zh: bool) -> list[str]:
+def hints(needs: dict, zone_id: str, destination: str, zh: bool, state: dict | None = None) -> list[str]:
     out = []
     if needs["thirst"] >= THIRSTY:
-        where = "" if zone_id == "tea_pavilion" else (
-            "，茶在 tea_pavilion" if zh else "; there is tea at tea_pavilion")
+        if zone_id != "tea_pavilion":
+            where = "，茶在 tea_pavilion" if zh else "; there is tea at tea_pavilion"
+        elif (state or {}).get("tea_pot") in _DRY_POT:
+            where = "，壶是凉的：ACTION 先写 brew_tea" if zh else "; the pot is cold: ACTION brew_tea first"
+        else:
+            where = "，热茶就在手边：ACTION 写 drink_tea" if zh else "; the tea here is hot: ACTION drink_tea"
         out.append(("你口渴了" if zh else "You are thirsty") + where)
     if needs["boredom"] >= BORED:
         out.append(f"你在这儿腻了，换件事做，或者 MOVE 去 {destination}" if zh else
