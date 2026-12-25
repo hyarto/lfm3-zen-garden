@@ -14,12 +14,12 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 
 ## P1 — Engine / agents (Track 2)
 - [ ] E1 Eval harness `eval_emergence.py` (R5.4)
-- [ ] E2 Anti-repetition guard + environmental micro-events (R2.5)
-- [ ] E3 Episodic memory retrieval: recency + salience + relevance (R2.2)
-- [ ] E4 Gossip propagation (R2.2)
+- [x] E2 Anti-repetition guard + environmental micro-events (R2.5)
+- [x] E3 Episodic memory retrieval: recency + salience + relevance (R2.2)
+- [x] E4 Gossip propagation (R2.2)
 - [ ] E5 Conversation micro-loop (R2.1)
 - [ ] E6 Adaptive thinking on special moments (R2.4)
-- [ ] E7 Personal projects + rituals (R2.3)
+- [x] E7 Personal projects + rituals (R2.3)
 - [ ] E8 Resident studio: custom residents & travelling visitors (R2.6)
 
 ## P1 — Platform / API (Track 5, 1, 4)

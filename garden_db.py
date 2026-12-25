@@ -129,9 +129,34 @@ class GardenDB:
                     poem TEXT NOT NULL DEFAULT '',
                     created_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS projects (
+                    resident_id TEXT PRIMARY KEY,
+                    title_en TEXT NOT NULL,
+                    title_zh TEXT NOT NULL,
+                    action_type TEXT NOT NULL,
+                    progress INTEGER NOT NULL DEFAULT 0,
+                    start_day INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS rituals (
+                    name TEXT PRIMARY KEY,
+                    zone_id TEXT NOT NULL,
+                    hour INTEGER NOT NULL,
+                    founder TEXT NOT NULL,
+                    created_tick INTEGER NOT NULL DEFAULT 0
+                );
                 """
             )
+            self._add_column("memories", "salience", "REAL NOT NULL DEFAULT 0.5")
+            self._add_column("residents", "active", "INTEGER NOT NULL DEFAULT 1")
+            self._add_column("residents", "is_custom", "INTEGER NOT NULL DEFAULT 0")
+            self._add_column("residents", "leaves_day", "INTEGER NOT NULL DEFAULT 0")
             self.conn.commit()
+
+    def _add_column(self, table: str, column: str, decl: str):
+        """Idempotent migration for databases created by older versions."""
+        cols = {r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
     def get_kv(self, k: str, default: Any = None) -> Any:
         with self._lock:
@@ -216,9 +241,9 @@ class GardenDB:
             )
             self.conn.commit()
 
-    def list_residents(self) -> list[dict]:
+    def list_residents(self, include_retired: bool = False) -> list[dict]:
         with self._lock:
-            rows = self.conn.execute("SELECT * FROM residents ORDER BY id").fetchall()
+            rows = self.conn.execute("SELECT * FROM residents" + ("" if include_retired else " WHERE active=1") + " ORDER BY id").fetchall()
             return [dict(r) for r in rows]
 
     def add_item(
@@ -317,11 +342,11 @@ class GardenDB:
                 ).fetchall()
             return [dict(r) for r in rows]
 
-    def add_memory(self, resident_id: str, sim_day: int, content: str, kind: str = "reflection"):
+    def add_memory(self, resident_id: str, sim_day: int, content: str, kind: str = "reflection", salience: float = 0.5):
         with self._lock:
             self.conn.execute(
-                "INSERT INTO memories(resident_id, sim_day, kind, content, created_at) VALUES(?, ?, ?, ?, ?)",
-                (resident_id, int(sim_day), kind, content, time.time()),
+                "INSERT INTO memories(resident_id, sim_day, kind, content, created_at, salience) VALUES(?, ?, ?, ?, ?, ?)",
+                (resident_id, int(sim_day), kind, content, time.time(), float(salience)),
             )
             self.conn.commit()
 
@@ -397,3 +422,13 @@ class GardenDB:
             ).fetchall()
             return [dict(r) for r in rows]
 
+
+    # ---- projects / rituals / residents admin
+    def query(self, sql: str, args: tuple = ()) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def execute(self, sql: str, args: tuple = ()):
+        with self._lock:
+            self.conn.execute(sql, args)
+            self.conn.commit()

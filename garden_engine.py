@@ -16,6 +16,7 @@ import time
 import urllib.request
 from typing import Optional
 
+import agent_mind as mind
 from garden_db import GardenDB
 
 ZONES_SEED = [
@@ -275,6 +276,7 @@ class GardenEngine:
         self._thread: Optional[threading.Thread] = None
         self.last_tick_stats = {"wall_s": 0.0, "tps": 0.0, "vision_calls": 0}
         self._bootstrap_if_empty()
+        self.rng = random.Random()
 
     def _bootstrap_if_empty(self):
         if self.db.count_residents() == 0:
@@ -574,7 +576,16 @@ class GardenEngine:
                 self.db.update_zone_state("sand_court", st)
                 zones_map["sand_court"]["state"] = st
 
-        if al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
+        ritual = mind.RITUAL_RE.search(action_raw)
+        if ritual:
+            name = _clean_line(ritual.group(1))[:60]
+            if name and len(self.db.query("SELECT name FROM rituals")) < 5:
+                hour = sim_clock(tick)[1]
+                self.db.execute("INSERT OR IGNORE INTO rituals VALUES(?,?,?,?,?)",
+                                (name, target_zone, hour, res["name_en"], tick))
+                self.db.add_notice(res["name_en"], f"New ritual: {name}, daily around {hour:02d}:00.", sim_day=day, tick=tick)
+                act_type, mood = "start_ritual", "inspired"
+        elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
             note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
             if note_txt:
@@ -701,13 +712,22 @@ class GardenEngine:
                 recent_ev = [
                     e for e in self.db.list_events(limit=12) if e["zone_id"] == res["zone_id"]
                 ][:4]
-                mems = self.db.list_memories(res["id"], limit=3)
+                query = " ".join([res["zone_id"], res.get("last_thought", "")]
+                                 + [p["name_en"] + " " + p["name_zh"] for p in residents
+                                    if p["zone_id"] == res["zone_id"] and p["id"] != res["id"]]
+                                 + [i["name"] for i in items if i["zone_id"] == res["zone_id"]]
+                                 + [e["say"] for e in recent_ev])
+                mems = mind.retrieve_memories(self.db.list_memories(res["id"], limit=200), query, day)
                 rels = self.db.list_relationships(res["id"])
                 v_item = vision_targets.get(res["id"])
                 prompt = self._build_resident_prompt(
                     res, zones_map, residents, items, notices, recent_ev, mems, rels,
                     day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
                 )
+                extra = self._extra_context(res, hh, tick, lang)
+                if extra:
+                    prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
+                        if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
                 if v_item is not None:
                     txt, _ = self.runner.generate_vision(
                         prompt, v_item["image_path"], max_tokens=120, temp=0.8, enable_thinking=False
@@ -771,7 +791,10 @@ class GardenEngine:
                 }
                 self.db.add_event(ev)
                 step_events.append(ev)
+                self._advance_project(res, act_type, day, tick)
 
+            self._spread_gossip(step_events, residents, day, lang)
+            self._check_repetition(tick)
             self.db.set_kv("tick", tick)
             self.last_tick_stats = {
                 "wall_s": batch_stats.get("wall_s", 0.0),
@@ -795,6 +818,63 @@ class GardenEngine:
                 "stats": self.last_tick_stats,
                 "events": step_events,
             }
+
+    # ---- cognitive scaffolding (see agent_mind.py)
+    def project_for(self, res_id: str, day: int) -> dict:
+        rows = self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))
+        if rows and day - rows[0]["start_day"] < mind.PROJECT_DAYS:
+            return rows[0]
+        en, zh, act = mind.new_project(res_id)
+        self.db.execute("INSERT OR REPLACE INTO projects VALUES(?,?,?,?,0,?)", (res_id, en, zh, act, day))
+        return self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))[0]
+
+    def _advance_project(self, res: dict, act_type: str, day: int, tick: int):
+        p = self.project_for(res["id"], day)
+        if act_type != p["action_type"] or p["progress"] >= mind.PROJECT_GOAL:
+            return
+        done = p["progress"] + 1
+        self.db.execute("UPDATE projects SET progress=? WHERE resident_id=?", (done, res["id"]))
+        if done == mind.PROJECT_GOAL:
+            self.db.add_notice(res["name_en"], f"Project complete: {p['title_en']}!", sim_day=day, tick=tick)
+            self.db.add_memory(res["id"], day, f"I finally managed to {p['title_en'].lower()}.",
+                               kind="milestone", salience=1.0)
+
+    def _extra_context(self, res: dict, hh: int, tick: int, lang: str) -> str:
+        zh = lang == "zh"
+        day = sim_clock(tick)[0]
+        p = self.project_for(res["id"], day)
+        lines = [(f"你的近期心愿：{p['title_zh']}" if zh else f"Your current project: {p['title_en']}")
+                 + f" ({p['progress']}/{mind.PROJECT_GOAL})"]
+        ev = self.db.get_kv("micro_event")
+        if ev and tick - ev["tick"] <= 1 and ev["zone_id"] in ("", res["zone_id"]):
+            lines.append(("突发小事：" + ev["zh"]) if zh else ("Just now: " + ev["en"]))
+        for rt in self.db.query("SELECT * FROM rituals WHERE hour=?", (hh,)):
+            lines.append(f"仪式时间：{rt['name']} @ {rt['zone_id']}" if zh
+                         else f"Ritual hour: {rt['name']} at {rt['zone_id']}")
+        return "\n".join(lines) + "\n"
+
+    def _spread_gossip(self, step_events: list[dict], residents: list[dict], day: int, lang: str):
+        names = {r["id"]: r["name_zh" if lang == "zh" else "name_en"] for r in residents}
+        for ev in step_events:
+            peers = [o["resident_id"] for o in step_events
+                     if o["zone_id"] == ev["zone_id"] and o["resident_id"] != ev["resident_id"]]
+            if not ev["say"] or not peers or self.rng.random() > 0.2:
+                continue
+            rumour = mind.make_gossip(self.db.list_memories(ev["resident_id"], limit=8),
+                                      names[ev["resident_id"]], lang, self.rng)
+            listener = self.rng.choice(peers)
+            if rumour and rumour not in [m["content"] for m in self.db.list_memories(listener, limit=20)]:
+                self.db.add_memory(listener, day, rumour, kind="gossip", salience=0.6)
+
+    def _check_repetition(self, tick: int):
+        last = self.db.get_kv("micro_event") or {}
+        if tick - last.get("tick", -100) < 4:
+            return
+        says = [e["say"] for e in self.db.list_events(limit=30) if e["say"]]
+        # also a small spontaneous chance so quiet gardens still get surprises
+        if mind.repetitiveness(says) > 0.3 or self.rng.random() < 0.04:
+            ev = mind.pick_micro_event(self.rng, last.get("en", ""))
+            self.db.set_kv("micro_event", {**ev, "tick": tick})
 
     def _run_midnight_consolidation(self, finished_day: int, lang: str, reflect: bool = True):
         """Distill each resident's day into 1 lasting memory + write a Daily Chronicle."""
@@ -897,5 +977,8 @@ class GardenEngine:
             "notices": self.db.list_notices(limit=10),
             "chronicles": self.db.list_chronicles(limit=7),
             "relationships": self.db.list_relationships(),
+            "projects": self.db.query("SELECT * FROM projects"),
+            "rituals": self.db.query("SELECT * FROM rituals"),
+            "micro_event": self.db.get_kv("micro_event"),
         }
 

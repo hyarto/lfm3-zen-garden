@@ -1,0 +1,112 @@
+"""
+Cognitive scaffolding for tiny models: episodic retrieval (recency + salience + relevance),
+gossip with telephone-game drift, anti-repetition micro-events, personal projects, rituals.
+Pure Python, no model calls.
+"""
+import math
+import random
+import re
+
+# ---------------------------------------------------------------- retrieval
+
+_STOP = set("the and you your for with that this from was are but not have has had its into "
+            "about they them then than there here what when who how she her his him".split())
+
+
+def tokens(text: str) -> set[str]:
+    text = (text or "").lower()
+    out = {w for w in re.findall(r"[a-z]{3,}", text) if w not in _STOP}
+    for run in re.findall(r"[\u4e00-\u9fff]+", text):
+        out.update(run[i:i + 2] for i in range(max(1, len(run) - 1)))
+    return out
+
+
+def retrieve_memories(memories: list[dict], query: str, cur_day: int, k: int = 3) -> list[dict]:
+    """Generative-Agents style score. `memories` is newest-first."""
+    q = tokens(query)
+
+    def score(m: dict) -> float:
+        t = tokens(m["content"])
+        rel = len(q & t) / math.sqrt(len(q) * len(t)) if q and t else 0.0
+        rec = 0.8 ** max(0, cur_day - int(m.get("sim_day", cur_day)))
+        return rec + float(m.get("salience", 0.5)) + 2.0 * rel
+
+    return sorted(memories, key=score, reverse=True)[:k]  # stable: ties keep newest
+
+
+# ---------------------------------------------------------------- gossip
+
+_DRIFT = [("seven", "nine"), ("one", "two"), ("a ", "a suspicious "), ("saw", "swears they saw"),
+          ("quietly", "very loudly"), ("七", "九"), ("一个", "好几个"), ("好像", "肯定")]
+GOSSIP_EN = "Heard from "
+GOSSIP_ZH = "听"
+
+
+def distort(text: str, rng: random.Random) -> str:
+    """One small telephone-game change."""
+    hits = [(a, b) for a, b in _DRIFT if a in text]
+    if not hits:
+        return text
+    a, b = rng.choice(hits)
+    return text.replace(a, b, 1)
+
+
+def make_gossip(memories: list[dict], speaker_name: str, lang: str, rng: random.Random):
+    """Pick a first-hand memory to pass on (second-hand rumours stop after one hop)."""
+    fresh = [m for m in memories if m.get("kind") != "gossip"]
+    if not fresh:
+        return None
+    body = distort(rng.choice(fresh[:5])["content"], rng)[:120]
+    return f"{GOSSIP_ZH}{speaker_name}说：{body}" if lang == "zh" else f"{GOSSIP_EN}{speaker_name}: {body}"
+
+
+# ---------------------------------------------------------------- anti-repetition
+
+MICRO_EVENTS = [
+    ("A frog leaps onto a lily pad with a loud plop.", "一只青蛙扑通一声跳上了睡莲叶。", "koi_pond"),
+    ("A distant train whistle echoes over the wall.", "墙外远远传来一声火车汽笛。", ""),
+    ("The tea kettle lid rattles loose.", "铁壶盖子咔哒咔哒地跳了起来。", "tea_pavilion"),
+    ("A stray gust knocks a poem off the noticeboard.", "一阵怪风把告示栏上的一首诗吹落了。", "noticeboard"),
+    ("A crow drops a shiny button onto the gravel.", "乌鸦把一颗亮纽扣丢在了白砂上。", "sand_court"),
+    ("Something knocks three times inside the book cabin.", "旧书木屋里传来三声敲击。", "book_hut"),
+    ("A bamboo stalk cracks sharply in the grove.", "竹林里有根竹子啪地裂响。", "bamboo_path"),
+]
+
+
+def repetitiveness(lines: list[str]) -> float:
+    """0 = all fresh, 1 = every word trigram / Chinese 4-gram is a repeat."""
+    grams: list[str] = []
+    for line in lines:
+        words = re.findall(r"[a-z']+|[\u4e00-\u9fff]", (line or "").lower())
+        grams += [" ".join(words[i:i + 3]) for i in range(len(words) - 2)]
+    if len(grams) < 6:
+        return 0.0
+    return 1.0 - len(set(grams)) / len(grams)
+
+
+def pick_micro_event(rng: random.Random, last_text: str = "") -> dict:
+    en, zh, zone = rng.choice([e for e in MICRO_EVENTS if e[0] != last_text])
+    return {"en": en, "zh": zh, "zone_id": zone}
+
+
+# ---------------------------------------------------------------- projects & rituals
+
+# (title_en, title_zh, action_type that advances it)
+PROJECTS = {
+    "shizhou": [("Rake a flawless spiral", "耙出一个完美的螺旋", "rake_sand")],
+    "chamian": [("Invent the perfect autumn tea", "发明完美的秋日茶", "brew_tea")],
+    "shuyu": [("Prove the ninth koi exists", "证明第九条锦鲤存在", "count_koi")],
+    "moqian": [("Compile the Book of Garden Complaints", "编纂《花园怨言录》", "pin_note")],
+    "fengling": [("Make the wind chime play a tune", "让风铃奏出一段小调", "repair_chime")],
+    "xingchi": [("Learn what Mochi knows", "搞清楚年糕知道什么", "pet_cat")],
+}
+GENERIC_PROJECT = ("Find one thing nobody has noticed", "找到一件没人注意过的事", "observe")
+PROJECT_GOAL = 5
+PROJECT_DAYS = 3
+
+
+def new_project(resident_id: str) -> tuple[str, str, str]:
+    return PROJECTS.get(resident_id, [GENERIC_PROJECT])[0]
+
+
+RITUAL_RE = re.compile(r"(?:start_ritual|发起仪式)\s*[:：]\s*(.+)$", re.I)
