@@ -9,7 +9,7 @@
     if (replay) return;
     await basePoll();
     window.onGardenRefresh?.();
-    fillSelects(); renderGraph(); renderTraditions(); renderAmbient(); renderMystery();
+    fillSelects(); renderGraph(); renderTraditions(); renderAmbient(); renderMystery(); renderCluster();
   };
 
   // ---- mysteries & legends (textContent only: model text never becomes HTML)
@@ -25,6 +25,16 @@
     $('legends').replaceChildren(...(state.legends || []).map(l => row(`📜 第${l.sim_day}天 ${l.content}`)));
     $('myStart').disabled = !!m;
   }
+  function renderCluster() {
+    const c = state?.cluster;
+    if (!c) return;
+    $('clOn').checked = !!c.enabled;
+    const m = c.metrics || {};
+    const parts = [m.temp != null && `最高温 ${m.temp}°C`, m.load != null && `平均负载 ${Math.round(m.load * 100)}%`,
+      m.images != null && `图片 ${m.images}`, { humid: '闷热', thunder: '远雷', quiet: '流萤夜' }[c.mood]].filter(Boolean);
+    $('clInfo').textContent = !c.enabled ? '已关闭' : c.error || parts.join(' · ') || '等待第一次读数…';
+  }
+  $('clOn').onchange = async () => { if (await post('/api/control/cluster', { enabled: $('clOn').checked })) window.poll(); };
   $('myStart').onclick = async () => {
     if (await post('/api/gardener/mystery', { key: $('myKey').value })) { toast('🕵️ 园子里有什么东西不对劲了…'); window.poll(); }
   };

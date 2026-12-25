@@ -24,6 +24,10 @@ class MysteryReq(BaseModel):
     key: str = Field("", max_length=40)
 
 
+class ClusterReq(BaseModel):
+    enabled: bool
+
+
 class ResidentReq(BaseModel):
     name: str
     persona: str
@@ -92,6 +96,11 @@ def build_router(engine, db) -> APIRouter:
             return {"ok": True, "mystery": engine.start_mystery(req.key)}
         except ValueError as e:
             raise HTTPException(409 if engine.mystery() else 400, str(e))
+
+    @router.post("/api/control/cluster")
+    def control_cluster(req: ClusterReq):
+        engine.set_cluster_sync(req.enabled)
+        return {"ok": True, "enabled": req.enabled}
 
     @router.post("/api/residents")
     def create_resident(req: ResidentReq):

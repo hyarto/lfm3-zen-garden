@@ -17,6 +17,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from cluster import Barometer
+from feed import fetch_postcard
 from garden_api import build_router
 from garden_db import GardenDB
 from garden_engine import GardenEngine, SPEED_INTERVALS, WEATHERS
@@ -44,6 +46,7 @@ def _illustrated():
 
 
 engine.illustrator = Illustrator.from_env(db, DROPS_DIR, on_done=_illustrated)
+engine.barometer = Barometer(db, DROPS_DIR, feed_url=FEED16_URL, on_delivery=_illustrated)
 
 app = FastAPI(title="LFM3-VL-2B Zen Garden")
 app.include_router(build_router(engine, db))
@@ -236,36 +239,19 @@ class DropFeedPhotoReq(BaseModel):
 def gardener_drop_from_feed(req: DropFeedPhotoReq):
     """Cross-cluster magic: fetch the latest keeper image from Box .16 24h Feed and drop it into the garden for LFM3-VL-2B residents to see!"""
     try:
-        with urllib.request.urlopen(f"{FEED16_URL}/api/feed/manifest?limit=12&order=desc", timeout=6) as r:
-            mf = json.loads(r.read().decode("utf-8"))
-        items = [it for it in (mf.get("items") or []) if it.get("webp_url")]
-        if not items:
-            raise HTTPException(502, "No images available from Box .16 Feed")
-        import random
-        pick = random.choice(items)
-        img_url = f"{FEED16_URL}{pick['webp_url']}"
-        with urllib.request.urlopen(img_url, timeout=8) as r:
-            raw = r.read()
-        # Convert webp to png via PIL for universal mlx-vlm compatibility
-        from io import BytesIO
-        from PIL import Image
-        im = Image.open(BytesIO(raw)).convert("RGB")
-        im.thumbnail((512, 512))
-        fname = f"feed_{pick['seq']}_{uuid.uuid4().hex[:5]}.png"
-        full_path = os.path.join(DROPS_DIR, fname)
-        im.save(full_path, "PNG")
+        seq, full_path = fetch_postcard(FEED16_URL, DROPS_DIR)
         tick = int(db.get_kv("tick", 0))
         item_id = db.add_item(
-            f"Postcard #{pick['seq']}",
+            f"Postcard #{seq}",
             "A glossy postcard from the 24h Feed Studio left on the table.",
             req.zone_id,
             origin="feed16_photo",
             image_path=full_path,
             tick=tick,
         )
-        return {"ok": True, "item_id": item_id, "seq": pick["seq"], "image_url": f"/drops/{fname}"}
-    except HTTPException:
-        raise
+        return {"ok": True, "item_id": item_id, "seq": seq, "image_url": f"/drops/{os.path.basename(full_path)}"}
+    except LookupError as e:
+        raise HTTPException(502, str(e))
     except Exception as e:
         raise HTTPException(502, f"Failed to pull image from .16 Feed: {e}")
 

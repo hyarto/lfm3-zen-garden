@@ -17,6 +17,7 @@ import urllib.request
 from typing import Optional
 
 import agent_mind as mind
+import cluster
 import intervention
 import loop_score
 import world_rules
@@ -320,6 +321,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
         self.rng = random.Random()
         self.version = 0  # bumped on every visible change (drives SSE)
         self.illustrator = None  # set by the server (optional LAN image model)
+        self.barometer = None  # set by the server (optional homelab telemetry)
         self.thinking = os.environ.get("ZEN_THINKING", "0") == "1"
         for z in ZONES_SEED:  # add zones introduced after a DB was first seeded
             if z["id"] not in {x["id"] for x in self.db.list_zones()}:
@@ -469,6 +471,32 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
                 self.db.update_zone_state("book_hut", st)
 
         return weather, cat_zone
+
+    def _apply_cluster(self, tick: int, phase: str, weather: str) -> str:
+        """Change the sky only when the cluster's mood changes, so the Gardener stays in charge."""
+        if not self.barometer or not self.barometer.enabled():
+            return weather
+        self.barometer.maybe_poll()
+        mood = cluster.mood_of(self.barometer.metrics, phase)
+        if mood == self.db.get_kv("cluster_mood", "calm"):
+            return weather
+        self.db.set_kv("cluster_mood", mood)
+        if mood == "calm":
+            return weather
+        en, zh = cluster.EVENTS[mood]
+        self.db.set_kv("micro_event", {"en": en, "zh": zh, "zone_id": "", "tick": tick})
+        weather = cluster.WEATHER[mood]
+        self.db.set_kv("weather", weather)
+        if weather == "rain":
+            self._apply_rain_to_sand()
+        return weather
+
+    def set_cluster_sync(self, enabled: bool):
+        self.db.set_kv("cluster_sync", bool(enabled))
+        self.db.set_kv("cluster_mood", "calm")
+        if enabled and self.barometer:
+            self.barometer.maybe_poll(force=True)
+        self.version += 1
 
     def _build_resident_prompt(
         self,
@@ -845,6 +873,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             tick = int(self.db.get_kv("tick", 0)) + 1
             day, hh, mm, t_str, phase = sim_clock(tick)
             weather, cat_zone = self._maybe_evolve_environment(tick, phase)
+            weather = self._apply_cluster(tick, phase, weather)
             lang = self.db.get_kv("lang", "en")
             bell_tick = int(self.db.get_kv("bell_tick", -100))
             bell_recent = (tick - bell_tick) <= 2
@@ -1271,6 +1300,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             "rituals": self.db.query("SELECT * FROM rituals"),
             "micro_event": self.db.get_kv("micro_event"),
             "ecology": self.ecology(),
+            "cluster": self.barometer.status() if self.barometer else {"enabled": False},
             "mystery": self.mystery(),
             "legends": self.db.query("SELECT * FROM legends ORDER BY id DESC LIMIT 12"),
         }
