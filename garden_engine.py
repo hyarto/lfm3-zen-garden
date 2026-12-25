@@ -17,7 +17,6 @@ import urllib.request
 from typing import Optional
 
 from garden_db import GardenDB
-from model_runner import LFMRunner
 
 ZONES_SEED = [
     {
@@ -193,6 +192,23 @@ def _clean_line(s: str) -> str:
     return s
 
 
+# Word-bounded so "locate" is not "cat", "carpet" is not "pet", "raindrops" is not "drop".
+ACTION_PATTERNS = {
+    "rake": r"\brak(?:e|es|ed|ing)\b|耙沙|沙纹",
+    "brew": r"\bbrew(?:s|ed|ing)?\b|泡茶|煮茶",
+    "drink": r"\b(?:drink|sip)(?:s|ped|ping|ing)?\b|喝茶",
+    "koi": r"\b(?:feed(?:s|ing)?|koi)\b|喂鱼|数鱼",
+    "chime": r"\b(?:repair(?:s|ed|ing)?|chimes?)\b|风铃",
+    "cat": r"\b(?:pet(?:s|ted|ting)?|cat|mochi)\b|猫",
+    "pick_up": r"\bpick(?:s|ed|ing)?[ _]up\b|捡|拿起",
+    "drop": r"\b(?:drop(?:s|ped|ping)?|place[sd]?|placing)\b|放下",
+}
+
+
+def action_is(kind: str, text: str) -> bool:
+    return re.search(ACTION_PATTERNS[kind], text, re.I) is not None
+
+
 def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
     thought = ""
     move = "stay"
@@ -249,7 +265,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
 
 
 class GardenEngine:
-    def __init__(self, db: GardenDB, runner: LFMRunner, tts_url: str = "http://192.168.124.15:18090"):
+    def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
         self.tts_url = tts_url.rstrip("/")
@@ -558,7 +574,15 @@ class GardenEngine:
                 self.db.update_zone_state("sand_court", st)
                 zones_map["sand_court"]["state"] = st
 
-        if "rake" in al or "耙沙" in al or "沙纹" in al:
+        if al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
+            m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
+            note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
+            if note_txt:
+                self.db.add_notice(res["name_en"], note_txt, sim_day=day, tick=tick)
+                act_type = "pin_note"
+                act_detail = f"pinned note: {note_txt[:80]}"
+                mood = "amused"
+        elif action_is("rake", al):
             if target_zone == "sand_court":
                 st = dict(zones_map["sand_court"]["state"])
                 st["sand"] = random.choice(["pristine_ripples", "raked_spiral"])
@@ -567,7 +591,7 @@ class GardenEngine:
                 zones_map["sand_court"]["state"] = st
                 act_type = "rake_sand"
                 mood = "proud"
-        elif "brew" in al or "泡茶" in al or "煮茶" in al:
+        elif action_is("brew", al):
             if target_zone == "tea_pavilion":
                 st = dict(zones_map["tea_pavilion"]["state"])
                 st["tea_pot"] = random.choice(["warm_oolong", "pine_needle_tea", "roasted_barley", "tangerine_tea"])
@@ -576,10 +600,10 @@ class GardenEngine:
                 zones_map["tea_pavilion"]["state"] = st
                 act_type = "brew_tea"
                 mood = "warm"
-        elif "drink" in al or "sip" in al or "喝茶" in al:
+        elif action_is("drink", al):
             act_type = "drink_tea"
             mood = "cozy"
-        elif "feed" in al or "koi" in al or "喂鱼" in al or "数鱼" in al:
+        elif action_is("koi", al):
             if target_zone == "koi_pond":
                 st = dict(zones_map["koi_pond"]["state"])
                 if "feed" in al or "喂" in al:
@@ -590,7 +614,7 @@ class GardenEngine:
                 else:
                     act_type = "count_koi"
                 mood = "curious"
-        elif "repair" in al or "chime" in al or "修风铃" in al or "风铃" in al:
+        elif action_is("chime", al):
             if target_zone == "bamboo_path":
                 st = dict(zones_map["bamboo_path"]["state"])
                 st["chime"] = "chiming"
@@ -598,18 +622,10 @@ class GardenEngine:
                 zones_map["bamboo_path"]["state"] = st
                 act_type = "repair_chime"
                 mood = "pleased"
-        elif "pet" in al or "cat" in al or "mochi" in al or "撸猫" in al or "猫" in al:
+        elif action_is("cat", al):
             act_type = "pet_cat"
             mood = "happy"
-        elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
-            m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
-            note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
-            if note_txt:
-                self.db.add_notice(res["name_en"], note_txt, sim_day=day, tick=tick)
-                act_type = "pin_note"
-                act_detail = f"pinned note: {note_txt[:80]}"
-                mood = "amused"
-        elif "pick_up" in al or "pick up" in al or "捡" in al or "拿起" in al:
+        elif action_is("pick_up", al):
             for it in items:
                 if it["zone_id"] == target_zone and not it["holder_id"]:
                     if it["name"].lower() in al or len([x for x in items if x["zone_id"] == target_zone and not x["holder_id"]]) == 1:
@@ -619,7 +635,7 @@ class GardenEngine:
                         act_detail = f"picked up {it['name']}"
                         mood = "curious"
                         break
-        elif "drop" in al or "place" in al or "放下" in al:
+        elif action_is("drop", al):
             for it in items:
                 if it["holder_id"] == res["id"]:
                     self.db.move_item(it["id"], target_zone, "")
@@ -780,7 +796,7 @@ class GardenEngine:
                 "events": step_events,
             }
 
-    def _run_midnight_consolidation(self, finished_day: int, lang: str):
+    def _run_midnight_consolidation(self, finished_day: int, lang: str, reflect: bool = True):
         """Distill each resident's day into 1 lasting memory + write a Daily Chronicle."""
         residents = self.db.list_residents()
         prompts = []
@@ -808,7 +824,7 @@ class GardenEngine:
             prompts.append(p)
             target_res.append(res)
 
-        if prompts:
+        if prompts and reflect:
             texts, _ = self.runner.generate_batch_text(prompts, max_tokens=60, temp=0.7, enable_thinking=False)
             for res, txt in zip(target_res, texts):
                 clean = _clean_line(txt.splitlines()[0] if txt else "")
@@ -855,7 +871,7 @@ class GardenEngine:
             tick = int(self.db.get_kv("tick", 0))
             day, _, _, _, _ = sim_clock(tick)
             lang = self.db.get_kv("lang", "en")
-            self._run_midnight_consolidation(day, lang)
+            self._run_midnight_consolidation(day, lang, reflect=False)
             chs = self.db.list_chronicles(limit=1)
             return chs[0] if chs else {}
 
@@ -872,7 +888,7 @@ class GardenEngine:
             "lang": self.db.get_kv("lang", "en"),
             "speed": self.db.get_kv("speed", "zen"),
             "model_loaded": self.runner.loaded,
-            "model_name": "LFM3-VL-2B-MLX-6bit",
+            "model_name": self.runner.model_name,
             "runner_stats": dict(self.runner.stats),
             "last_tick_stats": dict(self.last_tick_stats),
             "zones": self.db.list_zones(),

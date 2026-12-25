@@ -37,9 +37,11 @@ def _strip_think_tags(text: str) -> str:
 
 
 class LFMRunner:
+    model_name = "LFM3-VL-2B-MLX-6bit"
+
     def __init__(self, model_path: str):
         self.model_path = model_path
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # re-entrant: generate_* may call load_model()
         self.model = None
         self.processor = None
         self.config = None

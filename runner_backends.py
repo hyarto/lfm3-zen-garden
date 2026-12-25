@@ -1,0 +1,146 @@
+"""
+Pluggable model backends for Zen Garden.
+
+ZEN_BACKEND=mlx    (default) LFM3-VL-2B on Apple Silicon via model_runner.LFMRunner
+ZEN_BACKEND=mock   deterministic-ish offline generator (Linux / CI / UI work, no weights)
+ZEN_BACKEND=openai any OpenAI-compatible /v1/chat/completions server
+                   (OPENAI_BASE_URL, OPENAI_API_KEY, ZEN_REMOTE_MODEL)
+
+All backends expose: loaded, stats, model_name, load_model(),
+generate_batch_text(prompts, ...) and generate_vision(prompt, image_path, ...).
+"""
+import base64
+import json
+import mimetypes
+import os
+import random
+import re
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+
+def _new_stats() -> dict:
+    return {"batches": 0, "prompts": 0, "vision_calls": 0, "last_batch_s": 0.0,
+            "last_tps": 0.0, "peak_mem_mb": 0.0}
+
+
+class MockRunner:
+    """Offline stand-in that follows the engine's reply formats. Not a language model."""
+
+    model_name = "mock"
+    _THOUGHTS = [
+        "The kettle lid is rattling again.", "I counted the pebbles twice and got two answers.",
+        "Someone moved my cushion.", "That cloud looks like a badly folded letter.",
+        "The moss on the third boulder has spread.", "I should ask about the missing ladle.",
+    ]
+    _SAYS = [
+        "Did anyone else hear the bridge creak?", "I am not saying it was the cat.",
+        "This tea tastes of last Tuesday.", "Mind the gravel, please.",
+        "I found a pebble shaped like an ear.", "Nine. I checked.",
+    ]
+    _ACTS = [
+        "rake the sand", "brew a fresh pot", "sip tea", "feed the koi", "repair the chime",
+        "pet Mochi", "study the noticeboard", "pin_note: Lost: one wooden ladle.", "sit and watch",
+    ]
+
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.loaded = False
+        self.stats = _new_stats()
+
+    def load_model(self):
+        self.loaded = True
+
+    def _reply(self, prompt: str) -> str:
+        r = self.rng
+        if "HEADLINE:" in prompt:
+            return ("HEADLINE: Ladle Still At Large\nSUMMARY: Tea was brewed and doubted. "
+                    "The koi declined to be counted.\nPOEM: wet gravel / one paw print / nobody confesses")
+        if "MOVE:" not in prompt:
+            return r.choice(self._THOUGHTS)
+        m = re.search(r"(?:Zones|可去区域)\s*[:：]\s*(.+)", prompt)
+        zones = re.findall(r"[a-z]+_[a-z]+", m.group(1)) if m else []
+        move = r.choice(zones) if zones and r.random() < 0.3 else "stay"
+        say = r.choice(self._SAYS) if r.random() < 0.55 else "SILENT"
+        return (f"THOUGHT: {r.choice(self._THOUGHTS)}\nMOVE: {move}\n"
+                f"ACTION: {r.choice(self._ACTS)}\nSAY: {say}")
+
+    def generate_batch_text(self, prompts, max_tokens=120, temp=0.85, top_p=0.92, enable_thinking=False):
+        if not prompts:
+            return [], {"wall_s": 0.0, "tps": 0.0}
+        self.loaded = True
+        self.stats["batches"] += 1
+        self.stats["prompts"] += len(prompts)
+        return [self._reply(p) for p in prompts], {"wall_s": 0.0, "tps": 0.0}
+
+    def generate_vision(self, prompt, image_path, max_tokens=130, temp=0.75, enable_thinking=False):
+        self.stats["vision_calls"] += 1
+        return self._reply(prompt), {"wall_s": 0.0, "tps": 0.0}
+
+
+class OpenAIRunner:
+    """OpenAI-compatible remote backend (A/B arena, or non-Mac hosts)."""
+
+    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 90.0):
+        self.base_url = base_url.rstrip("/")
+        self.model_name = model
+        self.api_key = api_key
+        self.timeout = timeout
+        self.loaded = False
+        self.stats = _new_stats()
+
+    def load_model(self):
+        self.loaded = True
+
+    def _chat(self, content, max_tokens, temp, top_p) -> str:
+        body = {"model": self.model_name, "messages": [{"role": "user", "content": content}],
+                "max_tokens": max_tokens, "temperature": temp, "top_p": top_p}
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(f"{self.base_url}/chat/completions",
+                                     data=json.dumps(body).encode(), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            out = json.loads(r.read().decode())
+        text = out["choices"][0]["message"].get("content") or ""
+        return text.split("</think>", 1)[-1].strip()
+
+    def generate_batch_text(self, prompts, max_tokens=120, temp=0.85, top_p=0.92, enable_thinking=False):
+        if not prompts:
+            return [], {"wall_s": 0.0, "tps": 0.0}
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=min(6, len(prompts))) as ex:
+            texts = list(ex.map(lambda p: self._chat(p, max_tokens, temp, top_p), prompts))
+        dt = round(time.time() - t0, 2)
+        self.loaded = True
+        self.stats["batches"] += 1
+        self.stats["prompts"] += len(prompts)
+        self.stats["last_batch_s"] = dt
+        return texts, {"wall_s": dt, "tps": 0.0}
+
+    def generate_vision(self, prompt, image_path, max_tokens=130, temp=0.75, enable_thinking=False):
+        mime = mimetypes.guess_type(image_path)[0] or "image/png"
+        with open(image_path, "rb") as f:
+            url = f"data:{mime};base64,{base64.b64encode(f.read()).decode()}"
+        t0 = time.time()
+        text = self._chat([{"type": "text", "text": prompt},
+                           {"type": "image_url", "image_url": {"url": url}}], max_tokens, temp, 0.92)
+        self.stats["vision_calls"] += 1
+        return text, {"wall_s": round(time.time() - t0, 2), "tps": 0.0}
+
+
+def create_runner(model_path: str, backend: str = ""):
+    backend = (backend or os.environ.get("ZEN_BACKEND", "mlx")).lower()
+    if backend == "mock":
+        return MockRunner()
+    if backend == "openai":
+        return OpenAIRunner(
+            os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:8000/v1"),
+            os.environ.get("ZEN_REMOTE_MODEL", "local-model"),
+            os.environ.get("OPENAI_API_KEY", ""),
+        )
+    if backend == "mlx":
+        from model_runner import LFMRunner  # imports MLX; Apple Silicon only
+        return LFMRunner(model_path)
+    raise ValueError(f"Unknown ZEN_BACKEND: {backend}")

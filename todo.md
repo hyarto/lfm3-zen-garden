@@ -6,11 +6,11 @@
 Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple Silicon / LAN verification
 
 ## P0 — Foundation
-- [ ] F1 Pluggable model backend (`mlx` default, `mock` for Linux/CI, `openai` remote) (R5.2)
-- [ ] F2 Test suite runnable without MLX (`tests/`)
-- [ ] F3 Fix runner deadlock (`generate_*` → `load_model` re-takes non-reentrant lock)
-- [ ] F4 Fix action keyword false positives (`cat` in "locate", `pet` in "carpet", `drop` in "raindrops")
-- [ ] F5 Manual chronicle must not add duplicate resident memories
+- [x] F1 Pluggable model backend (`mlx` default, `mock` for Linux/CI, `openai` remote) (R5.2)
+- [x] F2 Test suite runnable without MLX (`tests/`)
+- [x] F3 Fix runner deadlock (`generate_*` → `load_model` re-takes non-reentrant lock)
+- [x] F4 Fix action keyword false positives (`cat` in "locate", `pet` in "carpet", `drop` in "raindrops")
+- [x] F5 Manual chronicle must not add duplicate resident memories
 
 ## P1 — Engine / agents (Track 2)
 - [ ] E1 Eval harness `eval_emergence.py` (R5.4)

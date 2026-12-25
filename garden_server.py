@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from garden_db import GardenDB
 from garden_engine import GardenEngine, SPEED_INTERVALS, WEATHERS
-from model_runner import LFMRunner
+from runner_backends import create_runner
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.environ.get("ZEN_MODEL_PATH", os.path.join(BASE_DIR, "models", "LFM3-VL-2B-MLX-6bit"))
@@ -32,7 +32,7 @@ os.makedirs(DROPS_DIR, exist_ok=True)
 os.makedirs(STATIC_DIR, exist_ok=True)
 
 db = GardenDB(DB_PATH)
-runner = LFMRunner(MODEL_PATH)
+runner = create_runner(MODEL_PATH)
 engine = GardenEngine(db, runner, tts_url=TTS15_URL)
 
 app = FastAPI(title="LFM3-VL-2B Zen Garden")
@@ -62,7 +62,7 @@ def health():
     return {
         "ok": True,
         "model_loaded": runner.loaded,
-        "model": "LFM3-VL-2B-MLX-6bit",
+        "model": runner.model_name,
         "tick": db.get_kv("tick", 0),
         "speed": db.get_kv("speed", "zen"),
         "runner_stats": runner.stats,
