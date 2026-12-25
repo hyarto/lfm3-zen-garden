@@ -17,15 +17,33 @@ MAX_RESIDENTS = 10
 _SILENT = ("", "silent", "none", "(silent)", "沉默", "无", "-")
 
 
-def _one_line(raw: str) -> str:
+def strip_speaker(line: str, names: tuple = ()) -> str:
+    """Drop an echoed "Shuyu: " prefix. Only known names, so "Lost: one ladle" survives."""
+    known = "|".join(re.escape(n) for n in sorted(filter(None, names), key=len, reverse=True))
+    if not known:
+        return line
+    prefix = (rf"^\s*[\[(<*「【]*\s*(?:{known})\s*[\])>*」】]*"
+              rf"(?:\s+(?:says?|said|replies|replied)|\s*[(（][^)）]{{0,30}}[)）]|说|回答)?\s*[*]*\s*[:：][*]*\s*")
+    while True:
+        cut = re.sub(prefix, "", line, count=1, flags=re.I)
+        if cut == line:
+            return line.strip("\"'`“” ")
+        line = cut
+
+
+def _one_line(raw: str, names: tuple = ()) -> str:
     for line in (raw or "").splitlines():
         if re.match(r"^\s*(?:THOUGHT|MOVE|ACTION|内心独白|移动|动作)\s*[:：]", line, re.I):
             continue  # a small model sometimes answers in the 4-line tick format
         line = re.sub(r"^(?:SAY|REPLY|发言|回复)\s*[:：]\s*", "", line.strip(), flags=re.I)
-        line = line.strip("\"'`“”<> ")
+        line = strip_speaker(line.strip("\"'`“”<> "), names).strip("\"'`“”<> ")
         if line:
             return "" if line.lower().rstrip(".。") in _SILENT else line[:220]
     return ""
+
+
+def speaker_names(residents) -> tuple:
+    return tuple(r[k] for r in residents for k in ("name_en", "name_zh")) + ("Gardener", "园丁")
 
 
 class SocialMixin:
@@ -81,7 +99,7 @@ class SocialMixin:
                           "Conversation so far:\n" + "\n".join(heard[-4:]) +
                           "\nReply with ONE short spoken line that adds something new (do not repeat), or SILENT.")
             texts, _stats = self.runner.generate_batch_text([prompt], max_tokens=50, temp=0.85, enable_thinking=False)
-            line = _one_line(texts[0] if texts else "")
+            line = _one_line(texts[0] if texts else "", speaker_names(residents.values()))
             if not line or mind.is_echo(line, said):
                 break
             said.append(line)
@@ -115,7 +133,7 @@ class SocialMixin:
                       f"You are {res['name_en']}. Personality: {res['persona_en']}\n"
                       f"The Gardener whispers to you: \"{said}\"\nReply with ONE short spoken line.")
             texts, _ = self.runner.generate_batch_text([prompt], max_tokens=60, temp=0.8, enable_thinking=False)
-            reply = _one_line(texts[0] if texts else "")
+            reply = _one_line(texts[0] if texts else "", speaker_names(self.db.list_residents()))
             self.db.add_memory(res_id, sim_clock(tick)[0], f"The Gardener whispered: {said}"[:200],
                                kind="whisper", salience=0.9)
             return self._emit(res, reply, "whisper", f"Gardener: {said}"[:140])

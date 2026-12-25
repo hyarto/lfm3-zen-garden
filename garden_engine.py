@@ -19,7 +19,7 @@ from typing import Optional
 import agent_mind as mind
 import loop_score
 import world_rules
-from engine_social import GALLERY_ZONE, SocialMixin
+from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
 from garden_db import GardenDB
 
 ZONES_SEED = [
@@ -226,6 +226,26 @@ def action_is(kind: str, text: str) -> bool:
     return re.search(ACTION_PATTERNS[kind], text.replace("_", " "), re.I) is not None
 
 
+# "walk_to_tea_pavilion", "head back to the koi pond", "去松风茶亭": a move written in the wrong slot
+_GO_EN = re.compile(r"^\s*(?:(?:walk|go|head|wander|move|stroll|return|drift)(?:s|es|ing)?(?: (?:over|back))?"
+                    r"(?: (?:to|toward|towards|into))?|visit(?:s|ing)?) +(?:the )?(.+)$", re.I)
+_GO_ZH = re.compile(r"^\s*(?:走到|走向|走去|回到|移步|前往|去)\s*(.+)$")
+
+
+def move_target(action: str, valid_zones: set[str]) -> Optional[str]:
+    """The zone an ACTION is really asking to walk to, if any. Only a leading movement verb counts."""
+    text = (action or "").replace("_", " ").strip(" .。!！")
+    m = _GO_EN.match(text) or _GO_ZH.match(text)
+    dest = (m.group(1) if m else text).lower().strip()
+    for z in ZONES_SEED:
+        if z["id"] not in valid_zones:
+            continue
+        names = [z["id"].replace("_", " "), z["name_en"].lower(), z["name_zh"]]
+        if dest in names or (m and any(dest.startswith(n) for n in names)):
+            return z["id"]
+    return None
+
+
 def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
     thought = ""
     move = "stay"
@@ -273,6 +293,8 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     if not thought and raw.strip():
         thought = _clean_line(raw.splitlines()[0])[:140]
     target_zone = cur_zone if move == "stay" else move
+    if move == "stay":  # 2B often answers MOVE: stay + ACTION: walk_to_<zone>
+        target_zone = move_target(action, valid_zones) or cur_zone
     return {
         "thought": thought[:220],
         "target_zone": target_zone,
@@ -620,6 +642,8 @@ class GardenEngine(SocialMixin):
 
         # "pick_up:brass chime" is about picking up, not about chimes: the verb wins
         verb_first = VERB_FIRST.match(al)
+        # walking somewhere is its own thing: "walk_to_koi_pond" must not count the koi
+        walking = move_target(action_raw, set(zones_map)) == target_zone
         ritual = mind.RITUAL_RE.search(action_raw)
         kind = None if ritual else self._intent(action_raw, target_zone)
         times, result, note = 0, "ok", ""
@@ -646,6 +670,8 @@ class GardenEngine(SocialMixin):
                                 (name, target_zone, hour, res["name_en"], tick))
                 self.db.add_notice(res["name_en"], f"New ritual: {name}, daily around {hour:02d}:00.", sim_day=day, tick=tick)
                 act_type, mood = "start_ritual", "inspired"
+        elif walking:
+            act_type = "walk"
         elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
             note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
@@ -751,7 +777,7 @@ class GardenEngine(SocialMixin):
         al = action_raw.lower()
         if al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             return "pin_note"
-        if VERB_FIRST.match(al):
+        if VERB_FIRST.match(al) or move_target(action_raw, {z["id"] for z in ZONES_SEED}):
             return None
         if action_is("rake", al):
             return "rake_sand" if zone == "sand_court" else None
@@ -868,6 +894,7 @@ class GardenEngine(SocialMixin):
                 old_z = res["zone_id"]
                 new_z = pr["target_zone"]
                 own = [e["say"] for e in self.db.list_events(limit=6, resident_id=res["id"])]
+                pr["say"] = strip_speaker(pr["say"], speaker_names(residents))
                 if mind.is_echo(pr["say"], own):
                     pr["say"] = ""  # a 2B model stuck in a loop: stay quiet rather than repeat
                 attempt = self._intent(pr["action"], new_z)
