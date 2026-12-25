@@ -540,6 +540,7 @@ class GardenEngine(SocialMixin):
         need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh)
         need_str = ("\n" + ("；" if is_zh else ". ").join(need_lines)) if need_lines else ""
 
+        show_quirk = self.rng.random() < mind.QUIRK_CHANCE
         if is_zh:
             vision_hint = (
                 f"\n你眼前正放着园丁留下的图片物件「{vision_item['name']}」，请结合你看到的真实画面做出反应！"
@@ -548,7 +549,7 @@ class GardenEngine(SocialMixin):
             )
             return (
                 f"你是禅定花园里的居民「{res['name_zh']}」（{res['role_zh']}）。\n"
-                f"性格：{res['persona_zh']}\n小怪癖：{res['quirk_zh']}\n"
+                f"性格：{res['persona_zh']}\n" + (f"小怪癖：{res['quirk_zh']}\n" if show_quirk else "")
                 f"时间：第{day}天 {t_str}（{phase}），天气：{WEATHER_ZH.get(weather, weather)}"
                 + ("，刚才庭院铜钟响了一声。" if bell_recent else "。")
                 + f"\n当前位置：{z_name}（{cur_z['id']}），状态：{z_state_str}"
@@ -572,7 +573,7 @@ class GardenEngine(SocialMixin):
         )
         return (
             f"You are {res['name_en']} ({res['role_en']}) living in a tiny Zen Garden.\n"
-            f"Personality: {res['persona_en']}\nQuirk: {res['quirk_en']}\n"
+            f"Personality: {res['persona_en']}\n" + (f"Quirk: {res['quirk_en']}\n" if show_quirk else "")
             f"Time: Day {day}, {t_str} ({phase}) | Weather: {weather}"
             + (" | A deep temple bell just rang!" if bell_recent else "")
             + f"\nCurrent Zone: {z_name} [{cur_z['id']}] | State: {z_state_str}"
@@ -903,7 +904,8 @@ class GardenEngine(SocialMixin):
                 step_events.append(ev)
                 self.db.set_kv(f"needs:{res['id']}", world_rules.update_needs(
                     self.needs_for(res["id"]), act_type, times, old_z != new_z))
-                self._advance_project(res, act_type, day, tick)
+                if not act_type.startswith(world_rules.FUTILE):
+                    self._advance_project(res, loop_score.action_key(ev), day, tick)
                 self._record_outcome(res, new_z, pr["action"], act_type, zones_map, tick)
                 if act_type == "pick_up":
                     where = zones_map[new_z]["name_zh" if lang == "zh" else "name_en"]
@@ -1010,15 +1012,17 @@ class GardenEngine(SocialMixin):
 
     def project_for(self, res_id: str, day: int) -> dict:
         rows = self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))
-        if rows and day - rows[0]["start_day"] < mind.PROJECT_DAYS:
-            return rows[0]
-        en, zh, act = mind.new_project(res_id)
+        old = rows[0] if rows else None
+        # a finished project is shown for the rest of its first day, then the next one starts
+        if old and day - old["start_day"] < (1 if old["progress"] >= mind.PROJECT_GOAL else mind.PROJECT_DAYS):
+            return old
+        en, zh, act = mind.new_project(res_id, old["title_en"] if old else "")
         self.db.execute("INSERT OR REPLACE INTO projects VALUES(?,?,?,?,0,?)", (res_id, en, zh, act, day))
         return self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))[0]
 
-    def _advance_project(self, res: dict, act_type: str, day: int, tick: int):
+    def _advance_project(self, res: dict, act_key: str, day: int, tick: int):
         p = self.project_for(res["id"], day)
-        if act_type != p["action_type"] or p["progress"] >= mind.PROJECT_GOAL:
+        if act_key != p["action_type"] or p["progress"] >= mind.PROJECT_GOAL:
             return
         done = p["progress"] + 1
         self.db.execute("UPDATE projects SET progress=? WHERE resident_id=?", (done, res["id"]))

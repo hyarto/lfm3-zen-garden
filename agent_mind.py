@@ -150,22 +150,43 @@ def recap(last_action: str, last_say: str, outcome: dict | None, zh: bool) -> st
 
 # ---------------------------------------------------------------- projects & rituals
 
-# (title_en, title_zh, action_type that advances it)
+# (title_en, title_zh, action key that advances it; see loop_score.action_key)
 PROJECTS = {
-    "shizhou": [("Rake a flawless spiral", "耙出一个完美的螺旋", "rake_sand")],
-    "chamian": [("Invent the perfect autumn tea", "发明完美的秋日茶", "brew_tea")],
-    "shuyu": [("Prove the ninth koi exists", "证明第九条锦鲤存在", "count_koi")],
-    "moqian": [("Compile the Book of Garden Complaints", "编纂《花园怨言录》", "pin_note")],
-    "fengling": [("Make the wind chime play a tune", "让风铃奏出一段小调", "repair_chime")],
-    "xingchi": [("Learn what Mochi knows", "搞清楚年糕知道什么", "pet_cat")],
+    "shizhou": [("Rake a flawless spiral", "耙出一个完美的螺旋", "rake_sand"),
+                ("Study how the three boulders sit", "琢磨三块庭石的摆法", "observe:admire stones"),
+                ("Find a tea that steadies the hands", "找一款能稳住手的茶", "drink_tea")],
+    "chamian": [("Invent the perfect autumn tea", "发明完美的秋日茶", "brew_tea"),
+                ("Ask the clouds about tomorrow", "向云打听明天的天气", "observe:watch sky"),
+                ("Keep an honest diary of bad infusions", "老实记下泡坏的怪茶", "observe:write journal")],
+    "shuyu": [("Prove the ninth koi exists", "证明第九条锦鲤存在", "count_koi"),
+              ("Win the trust of the smallest koi", "赢得最小那条锦鲤的信任", "feed_koi"),
+              ("Count something that is not a fish", "数点不是鱼的东西", "observe:collect pebble")],
+    "moqian": [("Compile the Book of Garden Complaints", "编纂《花园怨言录》", "pin_note"),
+               ("Finish the old almanac", "把那本旧历书读完", "observe:read"),
+               ("Interview the cat for the chronicle", "为大事记采访那只猫", "pet_cat")],
+    "fengling": [("Make the wind chime play a tune", "让风铃奏出一段小调", "repair_chime"),
+                 ("Collect a pebble for every neighbor", "给每位邻居捡一颗石子", "observe:collect pebble"),
+                 ("Sketch a better chime", "画一张新风铃的图纸", "observe:sketch")],
+    "xingchi": [("Learn what Mochi knows", "搞清楚年糕知道什么", "pet_cat"),
+                ("Chart the sky from the veranda", "在廊下画一张天象图", "observe:watch sky"),
+                ("Catch up on lost sleep", "把欠的觉补回来", "observe:nap")],
 }
-GENERIC_PROJECT = ("Find one thing nobody has noticed", "找到一件没人注意过的事", "observe")
+GENERIC_PROJECTS = [("Find one thing nobody has noticed", "找到一件没人注意过的事", "observe:daydream"),
+                    ("Share a cup with someone new", "和不熟的人喝一杯", "drink_tea"),
+                    ("Leave the garden one good note", "给花园留一张像样的纸条", "pin_note")]
 PROJECT_GOAL = 5
 PROJECT_DAYS = 3
 
 
-def new_project(resident_id: str) -> tuple[str, str, str]:
-    return PROJECTS.get(resident_id, [GENERIC_PROJECT])[0]
+def new_project(resident_id: str, previous_title: str = "") -> tuple[str, str, str]:
+    """The next project after `previous_title`, in rotation."""
+    options = PROJECTS.get(resident_id, GENERIC_PROJECTS)
+    titles = [p[0] for p in options]
+    start = titles.index(previous_title) + 1 if previous_title in titles else 0
+    return options[start % len(options)]
+
+
+QUIRK_CHANCE = 0.2  # a quirk in every prompt turns into the only thing a small model talks about
 
 
 RITUAL_RE = re.compile(r"(?:start_ritual|发起仪式)\s*[:：]\s*(.+)$", re.I)

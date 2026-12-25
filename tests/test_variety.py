@@ -84,5 +84,28 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(world_rules.update_needs(n, "drink_tea", 0, False)["thirst"], 0.0)
 
 
+class VarietyTests(unittest.TestCase):
+    def test_projects_rotate_on_expiry_and_completion(self):
+        eng = make_engine()
+        first = eng.project_for("shizhou", 1)["title_en"]
+        second = eng.project_for("shizhou", 1 + mind.PROJECT_DAYS)["title_en"]
+        self.assertNotEqual(first, second)
+        eng.db.execute("UPDATE projects SET progress=? WHERE resident_id='shizhou'", (mind.PROJECT_GOAL,))
+        third = eng.project_for("shizhou", 2 + mind.PROJECT_DAYS)["title_en"]
+        self.assertEqual(len({first, second, third}), 3)
+
+    def test_quirk_is_occasional_and_action_order_varies(self):
+        eng = make_engine()
+        eng.rng.seed(3)
+        zones = {z["id"]: z for z in eng.db.list_zones()}
+        res = resident(eng)
+        prompts = [eng._build_resident_prompt(res, zones, [res], [], [], [], [], [], 1, "06:00", "dawn",
+                                              "clear", "koi_pond", "en", False) for _ in range(100)]
+        with_quirk = sum("Quirk:" in p for p in prompts)
+        self.assertTrue(5 < with_quirk < 40, with_quirk)
+        menus = {p.split("Actions here: ")[1].split(". Feel")[0] for p in prompts}
+        self.assertGreater(len(menus), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
