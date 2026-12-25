@@ -550,7 +550,7 @@ class GardenEngine(SocialMixin):
             return (
                 f"你是禅定花园里的居民「{res['name_zh']}」（{res['role_zh']}）。\n"
                 f"性格：{res['persona_zh']}\n" + (f"小怪癖：{res['quirk_zh']}\n" if show_quirk else "")
-                f"时间：第{day}天 {t_str}（{phase}），天气：{WEATHER_ZH.get(weather, weather)}"
+                + f"时间：第{day}天 {t_str}（{phase}），天气：{WEATHER_ZH.get(weather, weather)}"
                 + ("，刚才庭院铜钟响了一声。" if bell_recent else "。")
                 + f"\n当前位置：{z_name}（{cur_z['id']}），状态：{z_state_str}"
                 + ("；三花猫「年糕」正趴在这里。" if cat_here else "")
@@ -574,7 +574,7 @@ class GardenEngine(SocialMixin):
         return (
             f"You are {res['name_en']} ({res['role_en']}) living in a tiny Zen Garden.\n"
             f"Personality: {res['persona_en']}\n" + (f"Quirk: {res['quirk_en']}\n" if show_quirk else "")
-            f"Time: Day {day}, {t_str} ({phase}) | Weather: {weather}"
+            + f"Time: Day {day}, {t_str} ({phase}) | Weather: {weather}"
             + (" | A deep temple bell just rang!" if bell_recent else "")
             + f"\nCurrent Zone: {z_name} [{cur_z['id']}] | State: {z_state_str}"
             + (" | Mochi the calico cat is curled up right here!" if cat_here else "")
