@@ -84,11 +84,11 @@ class MockRunner:
 class OpenAIRunner:
     """OpenAI-compatible remote backend (A/B arena, or non-Mac hosts)."""
 
-    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 90.0):
+    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 0):
         self.base_url = base_url.rstrip("/")
         self.model_name = model
         self.api_key = api_key
-        self.timeout = timeout
+        self.timeout = timeout or float(os.environ.get("ZEN_REMOTE_TIMEOUT", "90"))
         self.loaded = False
         self.stats = _new_stats()
 

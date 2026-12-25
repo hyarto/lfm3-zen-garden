@@ -5,11 +5,15 @@ import collections
 import json
 import math
 import os
+import random
 import re
+import sys
 import tempfile
+import time
 
 from garden_db import GardenDB
 from garden_engine import GardenEngine
+from loop_score import score_events
 from runner_backends import create_runner
 
 
@@ -38,17 +42,32 @@ def compute_metrics(events: list[dict], memories: list[dict]) -> dict:
         "action_validity_rate": round(sum(e["action_type"] != "observe" for e in turns) / n, 3),
         "memories": len(memories),
         "gossip_memories": heard,
+        "loop": score_events(sorted(events, key=lambda e: e.get("id", 0))),
     }
 
 
-def run(ticks: int, backend: str, lang: str = "en", model_path: str = "") -> dict:
+def read_metrics(db: GardenDB) -> dict:
+    return compute_metrics(db.query("SELECT * FROM events ORDER BY id"), db.query("SELECT * FROM memories"))
+
+
+def run(ticks: int, backend: str, lang: str = "en", model_path: str = "",
+        seed: int | None = None, keep_db: str = "", progress: bool = False) -> dict:
     with tempfile.TemporaryDirectory() as d:
-        db = GardenDB(os.path.join(d, "eval.sqlite3"))
-        engine = GardenEngine(db, create_runner(model_path, backend))
+        db = GardenDB(keep_db or os.path.join(d, "eval.sqlite3"))
+        runner = create_runner(model_path, backend)
+        engine = GardenEngine(db, runner)
+        if seed is not None:  # world randomness only; a real model still samples freely
+            random.seed(seed)
+            engine.rng.seed(seed)
+            if hasattr(runner, "rng"):
+                runner.rng.seed(seed)
         engine.set_lang(lang)
-        for _ in range(ticks):
+        for i in range(ticks):
+            t0 = time.time()
             engine.step_once()
-        out = compute_metrics(db.query("SELECT * FROM events ORDER BY id"), db.query("SELECT * FROM memories"))
+            if progress:
+                print(f"tick {i + 1}/{ticks} {time.time() - t0:.0f}s", file=sys.stderr, flush=True)
+        out = read_metrics(db)
         db.conn.close()
         return out
 
@@ -59,5 +78,12 @@ if __name__ == "__main__":
     ap.add_argument("--backend", default=os.environ.get("ZEN_BACKEND", "mlx"))
     ap.add_argument("--lang", choices=["en", "zh"], default="en")
     ap.add_argument("--model", default=os.environ.get("ZEN_MODEL_PATH", "./models/LFM3-VL-2B-MLX-6bit"))
+    ap.add_argument("--seed", type=int)
+    ap.add_argument("--db", default="", help="keep the run's database at this path")
+    ap.add_argument("--score", default="", help="only score an existing database, run nothing")
     a = ap.parse_args()
-    print(json.dumps(run(a.ticks, a.backend, a.lang, a.model), indent=2))
+    if a.score:
+        out = read_metrics(GardenDB(a.score))
+    else:
+        out = run(a.ticks, a.backend, a.lang, a.model, seed=a.seed, keep_db=a.db, progress=True)
+    print(json.dumps(out, indent=2))
