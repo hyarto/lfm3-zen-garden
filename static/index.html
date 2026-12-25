@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>枯山水 · LFM3-VL-2B 禅定花园</title>
+<style>
+  :root {
+    --bg: #111514;
+    --panel: #171d1b;
+    --panel2: #1e2623;
+    --border: #2b3632;
+    --text: #ece9e0;
+    --muted: #9da89f;
+    --dim: #6f7c73;
+    --accent: #d4a373;
+    --jade: #6ee7b7;
+    --sky: #7dd3fc;
+    --rose: #f9a8d4;
+    --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(17,21,20,0.92); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { font-size: 16px; font-weight: 600; letter-spacing: 1px; color: #f5efe0; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 999px; font-size: 12px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.live { color: var(--jade); border-color: rgba(110,231,183,.32); background: rgba(110,231,183,.09); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--jade); box-shadow: 0 0 8px var(--jade); }
+  .dot.off { background: var(--amber); box-shadow: none; }
+
+  .ctrl-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  button, select, input {
+    font: inherit; font-size: 12.5px; color: var(--text);
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; outline: none; transition: .15s;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); background: #26312d; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.active { background: rgba(212,163,115,.2); border-color: var(--accent); color: #fef3c7; }
+  button.jade { background: rgba(16,185,129,.18); border-color: rgba(110,231,183,.45); color: #d1fae5; }
+
+  .layout {
+    max-width: 1480px; margin: 0 auto; padding: 14px 16px 28px;
+    display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; align-items: start;
+  }
+  @media (max-width: 1050px) { .layout { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+  }
+  .canvas-wrap {
+    position: relative; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border); background: #141a18;
+  }
+  canvas#gardenCanvas { width: 100%; height: auto; display: block; cursor: pointer; }
+  .hud-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    margin-top: 10px; font-size: 12px; color: var(--muted);
+  }
+  .roster {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; margin-top: 10px;
+  }
+  @media (max-width: 720px) { .roster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .res-chip {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 8px; cursor: pointer; transition: .15s;
+  }
+  .res-chip:hover, .res-chip.selected { border-color: var(--accent); background: #232c29; }
+  .res-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+  .res-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .res-sub { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+  .god-dock { margin-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .dock-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .dock-label { font-size: 11.5px; color: var(--dim); min-width: 58px; }
+
+  .tabs { display: flex; gap: 4px; background: #121716; padding: 3px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 11px; }
+  .tab { flex: 1; text-align: center; border: none; background: transparent; color: var(--muted); padding: 6px 8px; border-radius: 7px; font-size: 12.5px; }
+  .tab.active { background: var(--panel2); color: var(--text); font-weight: 600; }
+
+  .feed-list {
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 670px; overflow-y: auto; padding-right: 4px;
+  }
+  .ev-card {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+    font-size: 12.5px;
+  }
+  .ev-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .ev-who { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .ev-meta { font-size: 11px; color: var(--dim); font-family: ui-monospace, Menlo, monospace; }
+  .ev-thought { color: #a7b4ac; font-size: 12px; font-style: italic; margin-bottom: 3px; }
+  .ev-act { color: var(--accent); font-size: 11.5px; }
+  .ev-say {
+    margin-top: 5px; padding: 5px 9px; border-radius: 8px;
+    background: rgba(255,255,255,0.04); border-left: 2.5px solid var(--jade);
+    color: #f3f1ea; font-size: 12.5px;
+  }
+  .tag {
+    display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: rgba(125,211,252,.12); color: var(--sky); border: 1px solid rgba(125,211,252,.28);
+  }
+  .notice-card {
+    background: rgba(212,163,115,.08); border: 1px solid rgba(212,163,115,.26);
+    border-radius: 10px; padding: 10px 12px;
+  }
+  .notice-author { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
+  .chron-card {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 11px; padding: 12px;
+  }
+  .chron-hl { font-size: 14px; font-weight: 650; color: #f6e7cb; margin-bottom: 5px; }
+  .chron-poem { margin-top: 7px; padding-left: 9px; border-left: 2px solid var(--accent); color: #cbd5ce; font-style: italic; font-size: 12px; }
+  .items-strip { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+  .item-pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+    background: #141a18; border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px;
+  }
+  .item-pill img { width: 22px; height: 22px; border-radius: 4px; object-fit: cover; }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; z-index: 50;
+    background: #232d29; border: 1px solid var(--accent); color: #fef3c7;
+    padding: 8px 14px; border-radius: 10px; font-size: 12.5px; display: none;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>🪨 枯山水 · 禅定花园</h1>
+    <span class="pill live" id="clockPill"><span class="dot" id="liveDot"></span>Day 1 · 06:00</span>
+    <span class="pill" id="weatherPill">🍃 breeze</span>
+    <span class="pill" id="perfPill">LFM3-VL-2B MLX</span>
+  </div>
+  <div class="ctrl-bar">
+    <button id="spPaused" onclick="setSpeed('paused')">⏸ 暂停</button>
+    <button id="spZen" onclick="setSpeed('zen')">🌿 禅定</button>
+    <button id="spBrisk" onclick="setSpeed('brisk')">🍃 轻快</button>
+    <button id="spTimelapse" onclick="setSpeed('timelapse')">⚡ 快进</button>
+    <button class="jade" id="btnStep" onclick="manualStep()">⏭ 单步</button>
+    <button id="btnLang" onclick="toggleLang()">🌐 EN</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT: Live Animated Zen Garden + Gardener Controls -->
+  <section class="card">
+    <div class="canvas-wrap">
+      <canvas id="gardenCanvas" width="880" height="540"></canvas>
+    </div>
+    <div class="hud-strip">
+      <span id="hudHint">点击画布上任意居民查看内心独白、记忆与人际关系</span>
+      <span id="hudStats">Tick #0</span>
+    </div>
+
+    <div class="roster" id="rosterBar"></div>
+    <div class="items-strip" id="itemsStrip"></div>
+
+    <!-- Gardener's God-Hand -->
+    <div class="god-dock">
+      <div class="dock-row">
+        <span class="dock-label">🌦️ 天气</span>
+        <button onclick="setWeather('clear')">☀️ 晴</button>
+        <button onclick="setWeather('breeze')">🍃 微风</button>
+        <button onclick="setWeather('mist')">🌫️ 薄雾</button>
+        <button onclick="setWeather('sunshower')">🌦️ 太阳雨</button>
+        <button onclick="setWeather('rain')">🌧️ 细雨</button>
+        <button onclick="setWeather('starry')">✨ 星夜</button>
+        <button onclick="ringBell()" style="margin-left:auto">🔔 敲庭院钟</button>
+      </div>
+      <div class="dock-row">
+        <span class="dock-label">🎁 空投</span>
+        <input id="dropName" type="text" placeholder="物件名，如：生锈的铜钥匙 / 一封无名信" style="flex:1;min-width:150px" />
+        <select id="dropZone">
+          <option value="tea_pavilion">松风茶亭</option>
+          <option value="sand_court">枯山水砂庭</option>
+          <option value="koi_pond">石桥锦鲤池</option>
+          <option value="bamboo_path">竹林小径</option>
+          <option value="book_hut">旧书木屋</option>
+          <option value="rain_veranda">观雨廊</option>
+          <option value="noticeboard">木牌告示栏</option>
+        </select>
+        <button onclick="dropItem()">放进花园</button>
+        <button class="jade" onclick="dropFromFeed()" title="从 .16 24h Feed 随机抽一张图投进花园，居民会用 LFM3-VL 视觉亲自看图！">📮 投一张 .16 明信片 (Vision)</button>
+        <label style="cursor:pointer;padding:5px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);font-size:12.5px">
+          🖼️ 传图
+          <input id="photoFile" type="file" accept="image/*" style="display:none" onchange="uploadPhoto(this)" />
+        </label>
+      </div>
+      <div class="dock-row">
+        <span class="dock-label">📌 留条</span>
+        <input id="noteInput" type="text" placeholder="在木牌告示栏留一句话给小居民们围观…" style="flex:1;min-width:180px" onkeydown="if(event.key==='Enter')pinNote();" />
+        <button onclick="pinNote()">钉上告示栏</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Stream / Noticeboard / Chronicles / Resident Inspector -->
+  <section class="card">
+    <div class="tabs">
+      <button class="tab active" id="tabStream" onclick="switchTab('stream')">📜 实时心流</button>
+      <button class="tab" id="tabNotices" onclick="switchTab('notices')">📌 告示栏</button>
+      <button class="tab" id="tabChronicles" onclick="switchTab('chronicles')">📖 日报</button>
+      <button class="tab" id="tabSoul" onclick="switchTab('soul')">👤 居民档案</button>
+    </div>
+
+    <div id="paneStream" class="feed-list"></div>
+    <div id="paneNotices" class="feed-list" style="display:none"></div>
+    <div id="paneChronicles" class="feed-list" style="display:none"></div>
+    <div id="paneSoul" class="feed-list" style="display:none"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+<audio id="ttsAudio" style="display:none"></audio>
+
+<script>
+const WEATHER_ICON = { clear:'☀️', breeze:'🍃', mist:'🌫️', sunshower:'🌦️', rain:'🌧️', starry:'✨' };
+const WEATHER_ZH = { clear:'晴朗', breeze:'微风', mist:'薄雾', sunshower:'太阳雨', rain:'细雨', starry:'星夜' };
+
+let state = null;
+let events = [];
+let curTab = 'stream';
+let selectedResId = null;
+let lastSoulTick = -1;
+let lastSoulRes = null;
+
+// Smooth canvas animation state
+const resPos = {}; // id -> {x, y, tx, ty}
+const koiList = Array.from({length: 7}, (_, i) => ({
+  ang: i * 0.9, rx: 36 + (i % 3) * 14, ry: 18 + (i % 2) * 10,
+  spd: 0.008 + (i % 4) * 0.003, col: i % 2 === 0 ? '#f97316' : '#fef3c7'
+}));
+const rainDrops = Array.from({length: 65}, () => ({
+  x: Math.random() * 880, y: Math.random() * 540, spd: 5 + Math.random() * 5, len: 10 + Math.random() * 10
+}));
+const fireflies = Array.from({length: 22}, () => ({
+  x: Math.random() * 880, y: Math.random() * 540, ph: Math.random() * 6.28, vx: (Math.random()-0.5)*0.4, vy: (Math.random()-0.5)*0.3
+}));
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+async function poll() {
+  try {
+    const [st, ev] = await Promise.all([
+      fetch('/api/state').then(r => r.json()),
+      fetch('/api/events?limit=60').then(r => r.json())
+    ]);
+    state = st;
+    events = ev.events || [];
+    updateTargets();
+    renderHeader();
+    renderRoster();
+    renderItems();
+    renderActivePane();
+  } catch (e) {}
+}
+
+function updateTargets() {
+  if (!state) return;
+  const zmap = {};
+  for (const z of state.zones) zmap[z.id] = z;
+  const byZone = {};
+  for (const r of state.residents) {
+    (byZone[r.zone_id] = byZone[r.zone_id] || []).push(r);
+  }
+  for (const [zid, list] of Object.entries(byZone)) {
+    const z = zmap[zid];
+    if (!z) continue;
+    const cx = z.x * 880, cy = z.y * 540;
+    list.forEach((r, idx) => {
+      const ang = (idx / Math.max(1, list.length)) * Math.PI * 2 + 0.5;
+      const rad = list.length === 1 ? 8 : 26;
+      const tx = cx + Math.cos(ang) * rad;
+      const ty = cy + Math.sin(ang) * rad;
+      if (!resPos[r.id]) resPos[r.id] = { x: tx, y: ty, tx, ty };
+      else { resPos[r.id].tx = tx; resPos[r.id].ty = ty; }
+    });
+  }
+}
+
+function renderHeader() {
+  if (!state) return;
+  document.getElementById('clockPill').innerHTML =
+    `<span class="dot ${state.speed==='paused'?'off':''}"></span>Day ${state.sim_day} · ${state.sim_time} (${state.phase})`;
+  const w = state.weather || 'breeze';
+  document.getElementById('weatherPill').textContent = `${WEATHER_ICON[w]||'🍃'} ${WEATHER_ZH[w]||w}`;
+  const rs = state.runner_stats || {};
+  document.getElementById('perfPill').textContent = state.model_loaded
+    ? `LFM3-VL-2B · ${rs.last_tps ? rs.last_tps+' tok/s' : 'Ready'} · ${rs.peak_mem_mb ? (rs.peak_mem_mb/1024).toFixed(2)+'GB' : ''}`
+    : 'LFM3-VL-2B 加载中…';
+  document.getElementById('hudStats').textContent =
+    `Tick #${state.tick} · 批处理 ${state.last_tick_stats?.wall_s || 0}s · Vision ${rs.vision_calls || 0} 次`;
+  for (const [id, sp] of [['spPaused','paused'],['spZen','zen'],['spBrisk','brisk'],['spTimelapse','timelapse']]) {
+    document.getElementById(id).classList.toggle('active', state.speed === sp);
+  }
+  document.getElementById('btnLang').textContent = state.lang === 'zh' ? '🌐 中文' : '🌐 EN';
+}
+
+function renderRoster() {
+  if (!state) return;
+  const zmap = Object.fromEntries(state.zones.map(z => [z.id, z]));
+  document.getElementById('rosterBar').innerHTML = state.residents.map(r => {
+    const zn = zmap[r.zone_id]?.name_zh || r.zone_id;
+    return `<div class="res-chip ${selectedResId===r.id?'selected':''}" onclick="inspectResident('${r.id}')">
+      <div class="res-head"><span class="res-dot" style="background:${r.color}"></span>${esc(r.name_zh)} <span style="font-weight:400;color:var(--dim);font-size:11px">${esc(r.name_en)}</span></div>
+      <div class="res-sub">${esc(zn)} · ${esc(r.mood)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderItems() {
+  if (!state) return;
+  const zmap = Object.fromEntries(state.zones.map(z => [z.id, z]));
+  const items = state.items || [];
+  document.getElementById('itemsStrip').innerHTML = items.slice(0, 8).map(it => {
+    const imgHtml = it.image_path ? `<img src="/drops/${esc(it.image_path.split('/').pop())}" />` : '🪨';
+    const loc = it.holder_id ? `手持:${it.holder_id}` : (zmap[it.zone_id]?.name_zh || it.zone_id);
+    const seen = (it.inspected_by && it.inspected_by.length) ? ` · 👁️${it.inspected_by.length}` : '';
+    return `<span class="item-pill">${imgHtml}<strong>${esc(it.name)}</strong><span style="color:var(--dim)">@${esc(loc)}${seen}</span></span>`;
+  }).join('');
+}
+
+function switchTab(t) {
+  curTab = t;
+  for (const [k, btn, pane] of [
+    ['stream','tabStream','paneStream'],
+    ['notices','tabNotices','paneNotices'],
+    ['chronicles','tabChronicles','paneChronicles'],
+    ['soul','tabSoul','paneSoul'],
+  ]) {
+    document.getElementById(btn).classList.toggle('active', t === k);
+    document.getElementById(pane).style.display = t === k ? 'flex' : 'none';
+  }
+  renderActivePane();
+}
+
+function renderActivePane() {
+  if (!state) return;
+  if (curTab === 'stream') renderStream();
+  else if (curTab === 'notices') renderNotices();
+  else if (curTab === 'chronicles') renderChronicles();
+  else if (curTab === 'soul' && selectedResId) {
+    if (lastSoulTick !== state.tick || lastSoulRes !== selectedResId) {
+      lastSoulTick = state.tick;
+      lastSoulRes = selectedResId;
+      loadSoul(selectedResId);
+    }
+  }
+}
+
+function renderStream() {
+  const rmap = Object.fromEntries(state.residents.map(r => [r.id, r]));
+  const zmap = Object.fromEntries(state.zones.map(z => [z.id, z]));
+  const box = document.getElementById('paneStream');
+  if (!events.length) {
+    box.innerHTML = '<div style="color:var(--dim);font-size:13px;padding:12px">花园刚苏醒，等待第一拍呼吸…</div>';
+    return;
+  }
+  box.innerHTML = events.map((e, idx) => {
+    const r = rmap[e.resident_id] || {};
+    const zn = zmap[e.zone_id]?.name_zh || e.zone_id;
+    const visTag = e.vision_used ? ' <span class="tag">👁️ LFM3-VL 看图</span>' : '';
+    const mvTag = e.moved_from ? ` → ${zn}` : ` @ ${zn}`;
+    const spkBtn = e.say ? `<button style="float:right;font-size:10.5px;padding:1px 6px;margin-left:6px" onclick="speakEvent(${idx})" title="用 .15 TTS 朗读">🔊</button>` : '';
+    return `<div class="ev-card">
+      <div class="ev-top">
+        <div class="ev-who" style="cursor:pointer" onclick="inspectResident('${e.resident_id}')">
+          <span class="res-dot" style="background:${r.color||'#aaa'}"></span>
+          <span>${esc(r.name_zh || e.resident_name)}</span>
+          <span style="font-weight:400;color:var(--dim);font-size:11.5px">${esc(mvTag)}</span>${visTag}
+        </div>
+        <span class="ev-meta">D${e.sim_day} ${e.sim_time}</span>
+      </div>
+      ${e.thought ? `<div class="ev-thought">💭 ${esc(e.thought)}</div>` : ''}
+      <div class="ev-act">🐾 ${esc(e.action_detail || e.action_type)}</div>
+      ${e.say ? `<div class="ev-say">${spkBtn}“${esc(e.say)}”</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function renderNotices() {
+  const ns = state.notices || [];
+  document.getElementById('paneNotices').innerHTML = ns.length
+    ? ns.map(n => `<div class="notice-card">
+        <div class="notice-author">📌 ${esc(n.author)} · Day ${n.sim_day} (Tick #${n.tick})</div>
+        <div style="font-size:13px">${esc(n.content)}</div>
+      </div>`).join('')
+    : '<div style="color:var(--dim);font-size:13px">告示栏空空如也</div>';
+}
+
+function renderChronicles() {
+  const chs = state.chronicles || [];
+  const topBtn = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+    <span style="font-size:12px;color:var(--muted)">每天午夜自动蒸馏记忆并撰写日报</span>
+    <button class="jade" onclick="genChronicleNow()">✨ 立即编纂今日日报</button>
+  </div>`;
+  document.getElementById('paneChronicles').innerHTML = topBtn + (chs.length
+    ? chs.map((c, idx) => `<div class="chron-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div class="chron-hl">Day ${c.sim_day} · ${esc(c.headline)}</div>
+          <button style="font-size:11px;padding:3px 8px" onclick="speakChronicle(${idx})">🔊 .15 朗读</button>
+        </div>
+        <div style="font-size:12.5px;color:#d6dcd7">${esc(c.summary)}</div>
+        ${c.poem ? `<div class="chron-poem">${esc(c.poem)}</div>` : ''}
+      </div>`).join('')
+    : '<div style="color:var(--dim);font-size:13px;padding:10px">还没有日报，跑几拍后可点右上角「立即编纂今日日报」或等午夜自动生成！</div>');
+}
+
+async function inspectResident(resId) {
+  selectedResId = resId;
+  renderRoster();
+  switchTab('soul');
+  await loadSoul(resId);
+}
+
+async function loadSoul(resId) {
+  const d = await fetch(`/api/residents/${resId}`).then(r => r.json());
+  const r = d.resident;
+  const mems = d.memories || [];
+  const rels = d.relationships || [];
+  const evs = d.events || [];
+  document.getElementById('paneSoul').innerHTML = `
+    <div class="chron-card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span class="res-dot" style="width:12px;height:12px;background:${r.color}"></span>
+        <strong style="font-size:15px">${esc(r.name_zh)} · ${esc(r.name_en)}</strong>
+        <span class="tag">${esc(r.role_zh)} / ${esc(r.role_en)}</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">${esc(r.persona_zh)}</div>
+      <div style="font-size:12px;color:var(--accent)">小怪癖：${esc(r.quirk_zh)}</div>
+      ${r.last_thought ? `<div class="ev-thought" style="margin-top:7px">最近内心独白：${esc(r.last_thought)}</div>` : ''}
+    </div>
+    <div class="chron-card">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600">🧠 长期记忆（午夜梦境沉淀）</div>
+      ${mems.length ? mems.map(m => `<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)"><strong>Day ${m.sim_day}</strong> · ${esc(m.content)}</div>`).join('') : '<div style="font-size:12px;color:var(--dim)">暂无长期记忆（经过午夜或点击编史后生成）</div>'}
+    </div>
+    <div class="chron-card">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600">🤝 邻里好感</div>
+      ${rels.length ? rels.map(rl => `<div style="font-size:12px;display:flex;justify-content:space-between;padding:3px 0"><span>${esc(rl.res_b)}</span><span style="color:${rl.affinity>=0?'var(--jade)':'#f87171'}">${rl.affinity>=0?'+':''}${rl.affinity}</span></div>`).join('') : '<div style="font-size:12px;color:var(--dim)">刚搬进来，尚未熟络</div>'}
+    </div>
+    <div class="chron-card">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600">📓 近期个人日记</div>
+      ${evs.slice(0, 10).map(e => `<div style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)">
+        <span style="color:var(--dim)">D${e.sim_day} ${e.sim_time}</span> · ${esc(e.action_detail)}
+        ${e.say ? `<div style="color:#e5e7eb">“${esc(e.say)}”</div>` : ''}
+      </div>`).join('')}
+    </div>
+  `;
+}
+
+// Controls & Gardener actions
+async function setSpeed(sp) {
+  await fetch('/api/control/speed', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({speed: sp})});
+  toast('节奏已切换为: ' + sp);
+  poll();
+}
+async function toggleLang() {
+  const next = state?.lang === 'zh' ? 'en' : 'zh';
+  await fetch('/api/control/lang', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lang: next})});
+  toast('居民语言已切换为: ' + (next === 'zh' ? '中文' : 'English'));
+  poll();
+}
+async function setWeather(w) {
+  await fetch('/api/control/weather', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({weather: w})});
+  toast('天气已变为: ' + (WEATHER_ZH[w] || w));
+  poll();
+}
+async function manualStep() {
+  const btn = document.getElementById('btnStep'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/control/step', {method:'POST'}).then(x => x.json());
+    toast(`Tick #${r.tick} 完成 (${r.stats?.wall_s || 0}s, ${r.stats?.tps || 0} tok/s)`);
+    await poll();
+  } finally { btn.disabled = false; }
+}
+async function ringBell() {
+  await fetch('/api/gardener/bell', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:''})});
+  toast('🔔 庭院铜钟敲响，居民们听见了！');
+  poll();
+}
+async function pinNote() {
+  const inp = document.getElementById('noteInput');
+  const txt = inp.value.trim(); if (!txt) return;
+  await fetch('/api/gardener/note', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({content: txt})});
+  inp.value = '';
+  toast('📌 已钉上告示栏');
+  poll();
+}
+async function dropItem() {
+  const inp = document.getElementById('dropName');
+  const name = inp.value.trim(); if (!name) return;
+  const zone_id = document.getElementById('dropZone').value;
+  await fetch('/api/gardener/drop_item', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, description:'Left in the garden by the Gardener.', zone_id})});
+  inp.value = '';
+  toast(`🎁 已把「${name}」放到花园里`);
+  poll();
+}
+async function dropFromFeed() {
+  const zone_id = document.getElementById('dropZone').value;
+  toast('📮 正在从 .16 24h Feed 抽取明信片…');
+  const r = await fetch('/api/gardener/drop_from_feed', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({zone_id})});
+  const d = await r.json();
+  if (!r.ok) { toast('抽取失败: ' + (d.detail || '')); return; }
+  toast(`📮 明信片 #${d.seq} 已放入花园！路过的居民会用 LFM3-VL 看图反应`);
+  poll();
+}
+async function uploadPhoto(input) {
+  if (!input.files || !input.files[0]) return;
+  const fd = new FormData();
+  fd.append('zone_id', document.getElementById('dropZone').value);
+  fd.append('name', input.files[0].name.replace(/\.[^.]+$/, ''));
+  fd.append('file', input.files[0]);
+  const r = await fetch('/api/gardener/drop_photo', {method:'POST', body:fd});
+  input.value = '';
+  if (r.ok) { toast('🖼️ 图片已投放进花园，居民下一拍会用视觉模型看它！'); poll(); }
+}
+async function genChronicleNow() {
+  toast('📖 正在蒸馏记忆并撰写花园日报…');
+  await fetch('/api/chronicle/now', {method:'POST'});
+  toast('📖 日报已生成！');
+  poll();
+}
+function speakChronicle(idx) {
+  const c = state && state.chronicles && state.chronicles[idx];
+  if (!c) return;
+  const txt = [c.headline, c.summary, c.poem ? c.poem.replace(/\s*\/\s*/g, ', ') : ''].filter(Boolean).join('. ');
+  speakText(txt, 'warm');
+}
+function speakEvent(idx) {
+  const e = events && events[idx];
+  if (!e || !e.say) return;
+  speakText(e.say, 'auto');
+}
+async function speakText(text, emotion = 'auto') {
+  toast('🔊 正在调用 .15 TTS 合成语音…');
+  try {
+    const r = await fetch('/api/tts/speak_wav', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text, emotion})
+    });
+    if (!r.ok) {
+      const errTxt = await r.text().catch(() => '');
+      throw new Error(`HTTP ${r.status} ${errTxt.slice(0, 80)}`);
+    }
+    const blob = await r.blob();
+    const aud = document.getElementById('ttsAudio');
+    if (aud._objUrl) URL.revokeObjectURL(aud._objUrl);
+    aud._objUrl = URL.createObjectURL(blob);
+    aud.src = aud._objUrl;
+    await aud.play();
+    toast('🔊 正在播放花园语音');
+  } catch (e) { toast('语音播放失败: ' + e.message); }
+}
+
+// ============ ANIMATED INK-WASH ZEN GARDEN CANVAS ============
+const canvas = document.getElementById('gardenCanvas');
+const ctx = canvas.getContext('2d');
+
+canvas.addEventListener('click', e => {
+  if (!state) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (880 / rect.width);
+  const my = (e.clientY - rect.top) * (540 / rect.height);
+  for (const r of state.residents) {
+    const p = resPos[r.id];
+    if (p && Math.hypot(mx - p.x, my - p.y) < 22) {
+      inspectResident(r.id);
+      return;
+    }
+  }
+});
+
+function drawGarden(ts) {
+  const t = ts * 0.001;
+  const phase = state?.phase || 'morning';
+  const weather = state?.weather || 'breeze';
+  const zmap = state ? Object.fromEntries(state.zones.map(z => [z.id, z])) : {};
+
+  // Sky / Ground ambient palette by phase
+  const palettes = {
+    dawn:      { g1: '#2b2a2f', g2: '#242c29', accent: '#f5b799' },
+    morning:   { g1: '#1c2622', g2: '#17211d', accent: '#c9d9c2' },
+    afternoon: { g1: '#232922', g2: '#1a201b', accent: '#e5cf9c' },
+    dusk:      { g1: '#231f2a', g2: '#1a1e24', accent: '#f0a67a' },
+    night:     { g1: '#0f141a', g2: '#0c1116', accent: '#93c5fd' },
+  };
+  const pal = palettes[phase] || palettes.morning;
+  const grad = ctx.createRadialGradient(440, 260, 40, 440, 270, 520);
+  grad.addColorStop(0, pal.g1);
+  grad.addColorStop(1, pal.g2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 880, 540);
+
+  // Subtle stepping-stone paths connecting zones
+  ctx.strokeStyle = 'rgba(212,195,160,0.13)';
+  ctx.lineWidth = 10;
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath();
+  ctx.moveTo(220, 162); ctx.lineTo(396, 302); ctx.lineTo(546, 152);
+  ctx.moveTo(396, 302); ctx.lineTo(704, 313);
+  ctx.moveTo(396, 302); ctx.lineTo(158, 389);
+  ctx.moveTo(396, 302); ctx.lineTo(572, 432);
+  ctx.moveTo(387, 97);  ctx.lineTo(396, 302);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 1. Zen Sand Court (top-left)
+  const sc = zmap.sand_court?.state || {};
+  ctx.save();
+  ctx.fillStyle = sc.sand === 'rain_washed' ? '#464d4a' : '#585c54';
+  roundRect(ctx, 115, 92, 210, 138, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(235,228,210,0.28)';
+  ctx.lineWidth = 1.4;
+  if (sc.sand !== 'rain_washed') {
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.ellipse(220, 162, 28 + i * 14, 18 + i * 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (sc.sand === 'footprinted') {
+    ctx.fillStyle = 'rgba(30,25,20,0.55)';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath(); ctx.ellipse(175 + i*18, 152 + (i%2)*10, 5, 3, 0.3, 0, Math.PI*2); ctx.fill();
+    }
+  }
+  // Mossy boulders
+  ctx.fillStyle = '#333b36';
+  ctx.beginPath(); ctx.ellipse(212, 158, 16, 12, 0.2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(234, 168, 11, 8, -0.3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // 2. Koi Pond (top-right)
+  ctx.save();
+  const pGrad = ctx.createRadialGradient(545, 155, 10, 545, 155, 115);
+  pGrad.addColorStop(0, '#1e4e5f');
+  pGrad.addColorStop(1, '#112c38');
+  ctx.fillStyle = pGrad;
+  ctx.beginPath(); ctx.ellipse(550, 155, 118, 66, -0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(125,211,252,0.22)'; ctx.lineWidth = 2; ctx.stroke();
+  // Animated swimming koi!
+  for (const k of koiList) {
+    k.ang += k.spd;
+    const kx = 550 + Math.cos(k.ang) * k.rx;
+    const ky = 155 + Math.sin(k.ang * 1.15) * k.ry;
+    ctx.save();
+    ctx.translate(kx, ky);
+    ctx.rotate(k.ang + Math.PI / 2);
+    ctx.fillStyle = k.col;
+    ctx.beginPath(); ctx.ellipse(0, 0, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // Stone bridge
+  ctx.fillStyle = '#6c6f68';
+  roundRect(ctx, 518, 138, 64, 24, 6); ctx.fill();
+  ctx.restore();
+
+  // 3. Tea Pavilion (center)
+  const tp = zmap.tea_pavilion?.state || {};
+  ctx.save();
+  ctx.fillStyle = '#3e3026';
+  roundRect(ctx, 336, 258, 120, 86, 12); ctx.fill();
+  ctx.strokeStyle = '#785a43'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#241c17';
+  ctx.beginPath(); ctx.arc(396, 301, 17, 0, Math.PI*2); ctx.fill();
+  if (tp.tea_pot && tp.tea_pot !== 'cold' && tp.tea_pot !== 'empty') {
+    // Rising tea steam!
+    ctx.strokeStyle = 'rgba(255,248,235,0.42)'; ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) {
+      const sy = 290 - ((t * 14 + i * 9) % 24);
+      ctx.beginPath(); ctx.moveTo(391 + i*5, sy + 6);
+      ctx.quadraticCurveTo(394 + i*5 + Math.sin(t*3+i)*3, sy, 391 + i*5, sy - 6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // 4. Bamboo Path (mid-right)
+  ctx.save();
+  for (let i = 0; i < 9; i++) {
+    const bx = 665 + i * 16;
+    const sway = Math.sin(t * 1.6 + i) * (weather === 'breeze' || weather === 'rain' ? 5 : 2);
+    ctx.strokeStyle = i % 2 ? '#2e6b4e' : '#3d825f';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(bx, 365); ctx.quadraticCurveTo(bx + sway, 305, bx + sway * 1.6, 252); ctx.stroke();
+  }
+  ctx.restore();
+
+  // 5. Old Book Cabin (bottom-left)
+  const bh = zmap.book_hut?.state || {};
+  ctx.save();
+  ctx.fillStyle = '#2f2924';
+  roundRect(ctx, 102, 348, 114, 78, 10); ctx.fill();
+  ctx.strokeStyle = '#655648'; ctx.lineWidth = 2; ctx.stroke();
+  if (bh.lantern === 'lit' || phase === 'night' || phase === 'dusk') {
+    const lg = ctx.createRadialGradient(159, 387, 3, 159, 387, 56);
+    lg.addColorStop(0, 'rgba(251,191,36,0.55)');
+    lg.addColorStop(1, 'rgba(251,191,36,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.arc(159, 387, 56, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+
+  // 6. Rain-Watching Veranda (bottom-right)
+  ctx.save();
+  ctx.fillStyle = '#332d29';
+  roundRect(ctx, 508, 396, 134, 68, 10); ctx.fill();
+  ctx.strokeStyle = '#5c5249'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.restore();
+
+  // 7. Noticeboard (top-center)
+  ctx.save();
+  ctx.fillStyle = '#5c4632';
+  roundRect(ctx, 355, 76, 66, 36, 5); ctx.fill();
+  ctx.fillStyle = '#efe6cf';
+  ctx.fillRect(363, 83, 14, 16);
+  ctx.fillRect(382, 85, 16, 13);
+  ctx.fillRect(402, 82, 12, 16);
+  ctx.restore();
+
+  // Zone Labels
+  ctx.font = '11.5px -apple-system, "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(236,233,224,0.68)';
+  if (state) {
+    for (const z of state.zones) {
+      ctx.fillText(z.name_zh, z.x * 880, z.y * 540 + 48);
+    }
+  }
+
+  // Mochi the Calico Cat
+  if (state && zmap[state.cat_zone]) {
+    const cz = zmap[state.cat_zone];
+    const mx = cz.x * 880 + 36, my = cz.y * 540 + 24;
+    ctx.font = '15px sans-serif';
+    ctx.fillText('🐈', mx, my);
+  }
+
+  // Dropped Items markers
+  if (state) {
+    for (const it of state.items) {
+      if (it.holder_id || !zmap[it.zone_id]) continue;
+      const iz = zmap[it.zone_id];
+      ctx.font = '13px sans-serif';
+      ctx.fillText(it.image_path ? '🖼️' : '✨', iz.x * 880 - 36, iz.y * 540 - 20);
+    }
+  }
+
+  // Residents (smoothly interpolated!)
+  if (state) {
+    for (const r of state.residents) {
+      const p = resPos[r.id];
+      if (!p) continue;
+      p.x += (p.tx - p.x) * 0.05;
+      p.y += (p.ty - p.y) * 0.05;
+      const bob = Math.sin(t * 2.4 + r.id.length) * 2.2;
+      const isSel = selectedResId === r.id;
+
+      // Halo
+      if (isSel) {
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y + bob, 18, 0, Math.PI*2); ctx.stroke();
+      }
+      // Body circle
+      ctx.fillStyle = r.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y + bob, 13, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#111514'; ctx.lineWidth = 2; ctx.stroke();
+
+      // Name label
+      ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillStyle = '#f8f5ec';
+      ctx.fillText(r.name_zh, p.x, p.y + bob + 25);
+
+      // Speech or quiet thought bubble
+      const bubbleTxt = r.last_say ? `💬 ${r.last_say}` : (r.last_thought ? `💭 ${r.last_thought}` : '');
+      if (bubbleTxt) {
+        const short = bubbleTxt.length > 28 ? bubbleTxt.slice(0, 27) + '…' : bubbleTxt;
+        ctx.font = '10.5px -apple-system, "PingFang SC", sans-serif';
+        const tw = Math.min(200, ctx.measureText(short).width + 14);
+        const bx = Math.max(10, Math.min(870 - tw, p.x - tw / 2));
+        const by = Math.max(8, p.y + bob - 38);
+        ctx.fillStyle = r.last_say ? 'rgba(20,28,25,0.90)' : 'rgba(20,26,24,0.68)';
+        ctx.strokeStyle = r.last_say ? 'rgba(110,231,183,0.5)' : 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1;
+        roundRect(ctx, bx, by, tw, 20, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = r.last_say ? '#ecfdf5' : '#cbd5ce';
+        ctx.fillText(short, bx + tw / 2, by + 13.5);
+      }
+    }
+  }
+
+  // Weather Overlays
+  if (weather === 'rain' || weather === 'sunshower') {
+    ctx.strokeStyle = weather === 'sunshower' ? 'rgba(253,224,71,0.32)' : 'rgba(147,197,253,0.35)';
+    ctx.lineWidth = 1.2;
+    for (const d of rainDrops) {
+      d.y += d.spd; d.x -= 1.2;
+      if (d.y > 540) { d.y = -10; d.x = Math.random() * 900; }
+      ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 3, d.y + d.len); ctx.stroke();
+    }
+  } else if (weather === 'mist') {
+    ctx.fillStyle = 'rgba(215,225,220,0.06)';
+    for (let i = 0; i < 4; i++) {
+      const mx = ((t * 12 + i * 240) % 1080) - 100;
+      ctx.beginPath(); ctx.ellipse(mx, 120 + i * 110, 170, 38, 0, 0, Math.PI*2); ctx.fill();
+    }
+  }
+  if (phase === 'night' || phase === 'dusk' || weather === 'starry') {
+    for (const f of fireflies) {
+      f.x = (f.x + f.vx + 880) % 880;
+      f.y = (f.y + f.vy + 540) % 540;
+      const a = 0.25 + 0.65 * Math.abs(Math.sin(t * 1.8 + f.ph));
+      ctx.fillStyle = `rgba(253,224,71,${a.toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 2.2, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  requestAnimationFrame(drawGarden);
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+}
+
+poll();
+setInterval(poll, 3000);
+requestAnimationFrame(drawGarden);
+</script>
+</body>
+</html>
+

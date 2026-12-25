@@ -1,0 +1,79 @@
+# 🪨 Zen Garden (`lfm3-zen-garden`)
+
+An always-on, local **2B-model autonomous Zen Garden & miniature emergent society** running natively on Apple Silicon (**M4 + MLX**) powered by **`LiquidAI/LFM3-VL-2B-MLX-6bit`**.
+
+Instead of using cloud APIs or heavy 70B models that burn tokens and stall out, Zen Garden explores how **a fast, ~1.8 GB local multimodal 2B model running in true parallel batches (`B=6`, ~240 tok/s)** can sustain a living, stateful miniature world 24/7 — complete with raked gravel physics, weather, a wandering calico cat, private inner monologues, nightly memory distillation, **real VLM vision reactions** when the Gardener drops photos into the garden, and optional LAN TTS narration.
+
+---
+
+## Architecture Overview
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  Apple Silicon (M4 MacBook Air · 16GB RAM · port 18300)              │
+│                                                                      │
+│  static/index.html ──► garden_server.py (FastAPI + Uvicorn)          │
+│                               │                                      │
+│                               ▼                                      │
+│                        garden_engine.py                              │
+│          (7 stateful zones · 6 quirky residents · weather/clock      │
+│           · physical state mutations · midnight reflection/chronicle)│
+│                       │                  │                           │
+│                       ▼                  ▼                           │
+│                 garden_db.py       model_runner.py                   │
+│             (SQLite WAL store)  (LFM3-VL-2B-MLX-6bit via mlx-vlm:    │
+│                                  B=6 batched text + single VLM eye)  │
+└──────────────────────┬───────────────────────────┬───────────────────┘
+                       │ (optional LAN hooks)      │
+                       ▼                           ▼
+         Image Feed Studio (:18090)       Emotion TTS Node (:18090)
+        "Drop a live postcard" (VLM)     "Read Chronicle / Speech aloud"
+```
+
+### Key Files
+- `model_runner.py` — `LFMRunner` wrapping `mlx-vlm` (`batch_generate` with `enable_thinking=False` patch for ~240+ tok/s `B=6` text ticks, plus `generate` for single-image multimodal vision).
+- `garden_db.py` — SQLite WAL persistence (`zones`, `residents`, `items`, `events`, `memories`, `relationships`, `noticeboard`, `chronicles`, `world_kv`).
+- `garden_engine.py` — Core world simulation loop (`step_once`), physical action resolver, natural weather/cat drift, anti-cliché zone-aware prompting, and midnight memory reflection + Daily Chronicle writer.
+- `garden_server.py` — FastAPI backend serving the live Web UI, REST APIs, Gardener interventions (drop items/photos, pull postcards, change weather, ring temple bell, pin notes), and LAN TTS proxy.
+- `static/index.html` — Self-contained HTML5 `<canvas>` animated Zen Garden (day/night palettes, swimming koi, tea steam, swaying bamboo, rain/mist/fireflies, gliding resident avatars, speech/thought bubbles, and Soul Inspector).
+
+---
+
+## Quick Start (Apple Silicon)
+
+```bash
+# 1. Create native ARM64 Python 3.12 virtualenv
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python mlx mlx-vlm fastapi uvicorn python-multipart pillow modelscope
+
+# 2. Download LiquidAI/LFM3-VL-2B-MLX-6bit (from ModelScope or HuggingFace)
+.venv/bin/python -c '
+from modelscope import snapshot_download
+snapshot_download("LiquidAI/LFM3-VL-2B-MLX-6bit", local_dir="./models/LFM3-VL-2B-MLX-6bit")
+'
+
+# 3. Launch server on :18300
+.venv/bin/uvicorn garden_server:app --host 0.0.0.0 --port 18300
+```
+
+### Environment Variables
+| Variable | Default | Description |
+|---|---|---|
+| `ZEN_MODEL_PATH` | `./models/LFM3-VL-2B-MLX-6bit` | Local MLX model directory |
+| `ZEN_DB_PATH` | `./data/garden.sqlite3` | SQLite WAL database path |
+| `FEED16_URL` | `http://192.168.124.16:18090` | Optional LAN image feed for postcard drops |
+| `TTS15_URL` | `http://192.168.124.15:18090` | Optional OpenAI-compatible `/v1/audio/speech` TTS server |
+
+---
+
+## Performance Snapshot (M4 MacBook Air, 16 GB)
+- Model load: `~0.54s`
+- Metal memory footprint: `~1.8 – 2.0 GiB` peak
+- 6-resident parallel tick (`B=6`, non-thinking): `~240–258 tok/s` (`~1.6–4.5s` wall time per world tick)
+- Single multimodal Vision inspection (`LFM3-VL-2B`): `~1.4s`
+
+---
+
+## Roadmap & Ideas
+See **[ROADMAP.md](./ROADMAP.md)** for our curated design backlog across UI/Art direction, Agent Architecture & Long-Horizon Emergence, Multimodal Vision Loops, Ambient Soundscapes, and Platform Engineering!
+

@@ -1,0 +1,885 @@
+"""
+Zen Garden Simulation Engine — powered by LFM3-VL-2B MLX on M4 MacBook Air.
+Features:
+- 7 stateful zones with real physics (zen sand raked/footprinted/rain-washed, tea pot, koi fish,
+  bamboo wind chime, wooden noticeboard, wandering calico cat Mochi, dropped items & photos).
+- 6 sharply contrasting residents with private THOUGHT, optional SILENT speech, real actions,
+  persistent SQLite memories, evolving relationships, and nightly dream reflections.
+- True B=6 batched Metal inference (~1.5s/tick) + Vision reaction when Gardener drops an image!
+- Supports both English ('en', default — sharpest & pairs with .15 TTS) and Chinese ('zh').
+"""
+import os
+import random
+import re
+import threading
+import time
+import urllib.request
+from typing import Optional
+
+from garden_db import GardenDB
+from model_runner import LFMRunner
+
+ZONES_SEED = [
+    {
+        "id": "sand_court",
+        "name_en": "Zen Sand Court",
+        "name_zh": "枯山水砂庭",
+        "x": 0.25, "y": 0.30,
+        "desc_en": "Raked white gravel with three mossy boulders.",
+        "desc_zh": "白砂耙纹与三块青苔庭石。",
+        "state": {"sand": "pristine_ripples", "raked_by": "Shizhou"},
+    },
+    {
+        "id": "koi_pond",
+        "name_en": "Koi Pond & Bridge",
+        "name_zh": "石桥锦鲤池",
+        "x": 0.62, "y": 0.28,
+        "desc_en": "Arched stone bridge over dark green water with 7 orange-and-white koi.",
+        "desc_zh": "小石桥横跨碧水，池里游着七尾锦鲤。",
+        "state": {"koi_count": 7, "koi_fed": False, "ripples": "gentle"},
+    },
+    {
+        "id": "tea_pavilion",
+        "name_en": "Pine-Wind Tea Pavilion",
+        "name_zh": "松风茶亭",
+        "x": 0.45, "y": 0.56,
+        "desc_en": "Open cedar pavilion with a cast-iron kettle and clay cups.",
+        "desc_zh": "松木敞亭，泥炉铁壶与几个粗陶茶杯。",
+        "state": {"tea_pot": "warm_oolong", "brewed_by": "Chamian", "cups": 3},
+    },
+    {
+        "id": "bamboo_path",
+        "name_en": "Bamboo Grove Path",
+        "name_zh": "竹林小径",
+        "x": 0.80, "y": 0.58,
+        "desc_en": "Tall green stalks with a brass wind chime hanging from a crooked branch.",
+        "desc_zh": "修竹夹道，斜枝上悬着一串铜风铃。",
+        "state": {"chime": "gentle", "fallen_leaves": "light"},
+    },
+    {
+        "id": "book_hut",
+        "name_en": "Old Book Cabin",
+        "name_zh": "旧书木屋",
+        "x": 0.18, "y": 0.72,
+        "desc_en": "Small cedar hut smelling of cedar smoke, ink, and old almanacs.",
+        "desc_zh": "旧木屋里堆满线装杂书、残墨与一盏纸灯笼。",
+        "state": {"lantern": "off", "open_book": "Almanac of Cloud Shapes"},
+    },
+    {
+        "id": "rain_veranda",
+        "name_en": "Rain-Watching Veranda",
+        "name_zh": "观雨廊",
+        "x": 0.65, "y": 0.80,
+        "desc_en": "Deep wooden eaves with cushions and two oiled-paper umbrellas.",
+        "desc_zh": "深檐木廊，放着蒲团与两把油纸伞。",
+        "state": {"umbrellas": 2, "cushion_warm": False},
+    },
+    {
+        "id": "noticeboard",
+        "name_en": "Wooden Noticeboard",
+        "name_zh": "木牌告示栏",
+        "x": 0.44, "y": 0.18,
+        "desc_en": "Weathered cedar post pinned with scraps of paper, reminders, and odd poems.",
+        "desc_zh": "风吹日晒的木牌，钉着居民们留下的纸条与怪诗。",
+        "state": {"pins": 1},
+    },
+]
+
+RESIDENTS_SEED = [
+    {
+        "id": "shizhou",
+        "name_en": "Shizhou", "name_zh": "石舟",
+        "role_en": "Sand-Raker", "role_zh": "耙沙匠",
+        "color": "#d97706",
+        "persona_en": "Dry, meticulous craftsman who takes immense pride in his raked gravel lines. Gets quietly grumpy if someone steps on his patterns or if rain ruins them, yet secretly enjoys compliments.",
+        "persona_zh": "嘴硬心细的耙沙匠，对枯山水沙纹有轻微强迫症。别人踩花或下雨冲毁沙纹会暗暗生闷气，但被人夸一句能暗爽半天。",
+        "quirk_en": "Judges people by how carefully they walk around gravel; mutters about geometry.",
+        "quirk_zh": "看人先看走路轻不轻，嘴上爱嘀咕线条与对称。",
+        "zone_id": "sand_court",
+    },
+    {
+        "id": "chamian",
+        "name_en": "Chamian", "name_zh": "茶眠",
+        "role_en": "Drowsy Tea-Brewer", "role_zh": "瞌睡茶师",
+        "color": "#10b981",
+        "persona_en": "Half-asleep, warm-hearted tea experimenter who brews eccentric infusions (roasted pine needles, toasted rice, tangerine peel). Perpetually misplaces her wooden ladle and loves harmless gossip.",
+        "persona_zh": "总像没睡醒的暖心茶师，爱拿松针、炒米、陈皮乱泡怪茶，天天找不着自己的木勺，醒神后特别爱听八卦。",
+        "quirk_en": "Offers odd homemade tea to solve every problem; yawns mid-thought.",
+        "quirk_zh": "遇到任何事第一反应都是先泡一壶怪茶压压惊。",
+        "zone_id": "tea_pavilion",
+    },
+    {
+        "id": "shuyu",
+        "name_en": "Shuyu", "name_zh": "数鱼",
+        "role_en": "Koi-Counter", "role_zh": "数鱼人",
+        "color": "#38bdf8",
+        "persona_en": "Spacey, deadpan daydreamer obsessed with counting the pond's koi. There are 7 koi, yet Shuyu calmly insists there are 9 (counting shadows or an 'invisible ninth fish').",
+        "persona_zh": "一本正经爱走神的观鱼人。池塘明明只有七条锦鲤，却淡定坚持说数出了九条（把倒影和传说中的第九条也算上了）。",
+        "quirk_en": "Turns mundane garden happenings into gently surreal riddles or counts.",
+        "quirk_zh": "说话自带轻微冷幽默和莫名其妙的数字执念。",
+        "zone_id": "koi_pond",
+    },
+    {
+        "id": "moqian",
+        "name_en": "Moqian", "name_zh": "墨签",
+        "role_en": "Noticeboard Chronicler", "role_zh": "木牌记事者",
+        "color": "#a78bfa",
+        "persona_en": "Witty, slightly dramatic hermit who prefers leaving terse, gossipy 1-line notes or wry haikus on the wooden noticeboard rather than chatting face-to-face.",
+        "persona_zh": "带点冷吐槽气质的书呆子，不太爱当面寒暄，但最喜欢在木牌告示栏贴一针见血的小纸条或略带戏剧性的短句。",
+        "quirk_en": "Treats tiny garden incidents like grand historical chronicles.",
+        "quirk_zh": "总把丢勺子、猫打喷嚏这类芝麻小事写成史诗级大事记。",
+        "zone_id": "book_hut",
+    },
+    {
+        "id": "fengling",
+        "name_en": "Fengling", "name_zh": "风铃",
+        "role_en": "Wandering Tinkerer", "role_zh": "修铃闲人",
+        "color": "#f472b6",
+        "persona_en": "Restless, enthusiastic tinkerer who fixes wind chimes, collects shiny pebbles, and rushes to inspect anything strange the Gardener drops. Sometimes clumsily steps on Shizhou's raked sand.",
+        "persona_zh": "闲不住的好奇宝宝兼手工匠，热衷修风铃、捡亮石子，园丁一空投怪东西准第一个冲过去围观，偶尔会不小心踩花石舟的沙纹。",
+        "quirk_en": "Pokes unfamiliar objects first and asks questions later.",
+        "quirk_zh": "看到没见过的物件总想先敲一敲、拆一拆研究构造。",
+        "zone_id": "bamboo_path",
+    },
+    {
+        "id": "xingchi",
+        "name_en": "Xingchi", "name_zh": "星迟",
+        "role_en": "Nocturnal Stargazer", "role_zh": "迟眠观星者",
+        "color": "#60a5fa",
+        "persona_en": "Grumpy before noon, razor-sharp at dusk and midnight. Best friends with Mochi the wandering calico cat, and notices subtle clues or hidden drama everyone else overlooks.",
+        "persona_zh": "中午前永远有起床气，傍晚到深夜精神抖擞。和流浪三花猫「年糕」关系最铁，总能发现别人漏掉的诡异细节。",
+        "quirk_en": "Complains about bright sunlight; treats the stray cat as an equal advisor.",
+        "quirk_zh": "讨厌刺眼的上午太阳，总把三花猫当成高人请教意见。",
+        "zone_id": "rain_veranda",
+    },
+]
+
+WEATHERS = ["clear", "breeze", "mist", "sunshower", "rain", "starry"]
+WEATHER_ZH = {
+    "clear": "晴朗", "breeze": "微风", "mist": "薄雾",
+    "sunshower": "太阳雨", "rain": "细雨", "starry": "星夜",
+}
+SPEED_INTERVALS = {
+    "paused": None,
+    "zen": 25.0,       # calm meditative pace (~25s/tick)
+    "brisk": 6.0,      # lively observation (~6s/tick)
+    "timelapse": 0.4,  # max M4 throughput (~2s/tick wall = 1 simulated day in ~2.5 min!)
+}
+
+
+def sim_clock(tick: int) -> tuple[int, int, int, str, str]:
+    """Each tick = 20 simulated minutes starting at Day 1 06:00."""
+    total_mins = 6 * 60 + tick * 20
+    day = 1 + (total_mins // 1440)
+    day_mins = total_mins % 1440
+    hh, mm = day_mins // 60, day_mins % 60
+    t_str = f"{hh:02d}:{mm:02d}"
+    if 5 <= hh < 8:
+        phase = "dawn"
+    elif 8 <= hh < 12:
+        phase = "morning"
+    elif 12 <= hh < 17:
+        phase = "afternoon"
+    elif 17 <= hh < 20:
+        phase = "dusk"
+    else:
+        phase = "night"
+    return day, hh, mm, t_str, phase
+
+
+def _clean_line(s: str) -> str:
+    s = (s or "").strip()
+    s = re.sub(r'^["\'`“”<>]+|["\'`“”<>]+$', "", s).strip()
+    return s
+
+
+def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
+    thought = ""
+    move = "stay"
+    action = "idle"
+    say = ""
+    for line in (raw or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = re.match(r"^(?:THOUGHT|内心独白|想法)\s*[:：]\s*(.+)$", line, re.I)
+        if m and not thought:
+            t_raw = m.group(1)
+            if "MOVE:" in t_raw:
+                t_raw, mv_tail = t_raw.split("MOVE:", 1)
+                mv = _clean_line(mv_tail).lower().replace(" ", "_")
+                if mv in valid_zones:
+                    move = mv
+            thought = _clean_line(t_raw)
+            continue
+        m = re.match(r"^(?:MOVE|移动|去向)\s*[:：]\s*(.+)$", line, re.I)
+        if m:
+            mv = _clean_line(m.group(1)).lower().replace(" ", "_")
+            if mv in valid_zones:
+                move = mv
+            else:
+                # substring match against valid zone ids
+                for z in valid_zones:
+                    if z in mv:
+                        move = z
+                        break
+            continue
+        m = re.match(r"^(?:ACTION|动作|行动)\s*[:：]\s*(.+)$", line, re.I)
+        if m:
+            action = _clean_line(m.group(1))
+            continue
+        m = re.match(r"^(?:SAY|发言|说话)\s*[:：]\s*(.+)$", line, re.I)
+        if m:
+            sv = _clean_line(m.group(1))
+            if sv.lower() in ("silent", "none", "nothing", "(silent)", "沉默", "无", "-"):
+                say = ""
+            else:
+                say = sv
+            continue
+
+    if not thought and raw.strip():
+        thought = _clean_line(raw.splitlines()[0])[:140]
+    target_zone = cur_zone if move == "stay" else move
+    return {
+        "thought": thought[:220],
+        "target_zone": target_zone,
+        "action": action[:140],
+        "say": say[:220],
+    }
+
+
+class GardenEngine:
+    def __init__(self, db: GardenDB, runner: LFMRunner, tts_url: str = "http://192.168.124.15:18090"):
+        self.db = db
+        self.runner = runner
+        self.tts_url = tts_url.rstrip("/")
+        self._step_lock = threading.Lock()
+        self._stop_ev = threading.Event()
+        self._wake_ev = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.last_tick_stats = {"wall_s": 0.0, "tps": 0.0, "vision_calls": 0}
+        self._bootstrap_if_empty()
+
+    def _bootstrap_if_empty(self):
+        if self.db.count_residents() == 0:
+            for z in ZONES_SEED:
+                self.db.upsert_zone(z)
+            for r in RESIDENTS_SEED:
+                self.db.upsert_resident(r)
+            self.db.set_kv("tick", 0)
+            self.db.set_kv("weather", "breeze")
+            self.db.set_kv("cat_zone", "rain_veranda")
+            self.db.set_kv("lang", "en")
+            self.db.set_kv("speed", "zen")
+            self.db.set_kv("bell_tick", -100)
+            self.db.add_notice(
+                "Gardener",
+                "Welcome to the Zen Garden. The kettle is warm, the sand is fresh, and Mochi the calico cat is napping on the veranda.",
+                sim_day=1, tick=0,
+            )
+            self.db.add_item(
+                "Wooden Tea Ladle",
+                "Chamian's favorite bamboo ladle, somehow left leaning against the stone bridge.",
+                zone_id="koi_pond",
+                origin="garden",
+                tick=0,
+            )
+
+    def start_background(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_ev.clear()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def stop_background(self):
+        self._stop_ev.set()
+        self._wake_ev.set()
+
+    def set_speed(self, speed: str):
+        if speed not in SPEED_INTERVALS:
+            raise ValueError(f"Invalid speed: {speed}")
+        self.db.set_kv("speed", speed)
+        self._wake_ev.set()
+
+    def set_lang(self, lang: str):
+        if lang not in ("en", "zh"):
+            raise ValueError("lang must be 'en' or 'zh'")
+        self.db.set_kv("lang", lang)
+
+    def set_weather(self, weather: str):
+        if weather not in WEATHERS:
+            raise ValueError(f"Invalid weather: {weather}")
+        self.db.set_kv("weather", weather)
+        if weather in ("rain", "sunshower"):
+            self._apply_rain_to_sand()
+
+    def _apply_rain_to_sand(self):
+        zones = {z["id"]: z for z in self.db.list_zones()}
+        sc = zones.get("sand_court")
+        if sc and sc["state"].get("sand") != "rain_washed":
+            st = dict(sc["state"])
+            st["sand"] = "rain_washed"
+            self.db.update_zone_state("sand_court", st)
+
+    def ring_bell(self, message: str = ""):
+        tick = int(self.db.get_kv("tick", 0))
+        day, _, _, t_str, _ = sim_clock(tick)
+        self.db.set_kv("bell_tick", tick)
+        note = message.strip() or "A deep bronze bell rings across the garden."
+        self.db.add_notice("Temple Bell", note, sim_day=day, tick=tick)
+
+    def _loop(self):
+        # Preload LFM3-VL-2B in background so server starts immediately
+        try:
+            self.runner.load_model()
+        except Exception as e:
+            print(f"[zen-garden] model load err: {e}", flush=True)
+            return
+        while not self._stop_ev.is_set():
+            speed = self.db.get_kv("speed", "zen")
+            interval = SPEED_INTERVALS.get(speed)
+            if interval is None:
+                self._wake_ev.wait(timeout=1.5)
+                self._wake_ev.clear()
+                continue
+            try:
+                self.step_once()
+            except Exception as e:
+                print(f"[zen-garden] step_once err: {e}", flush=True)
+                time.sleep(2.0)
+            self._wake_ev.wait(timeout=interval)
+            self._wake_ev.clear()
+
+    def _maybe_evolve_environment(self, tick: int, phase: str) -> tuple[str, str]:
+        weather = self.db.get_kv("weather", "breeze")
+        # Natural weather drift every ~6 ticks
+        if tick > 0 and tick % 6 == 0 and random.random() < 0.45:
+            if phase == "night":
+                weather = random.choice(["starry", "starry", "mist", "rain", "breeze"])
+            elif phase == "dawn":
+                weather = random.choice(["mist", "clear", "breeze", "sunshower"])
+            else:
+                weather = random.choice(["clear", "breeze", "breeze", "sunshower", "rain", "mist"])
+            self.db.set_kv("weather", weather)
+        if weather in ("rain", "sunshower"):
+            self._apply_rain_to_sand()
+
+        # Stray calico cat Mochi wanders every ~3 ticks
+        cat_zone = self.db.get_kv("cat_zone", "rain_veranda")
+        if tick > 0 and tick % 3 == 0 and random.random() < 0.55:
+            if weather in ("rain", "sunshower"):
+                cat_zone = random.choice(["rain_veranda", "tea_pavilion", "book_hut"])
+            else:
+                cat_zone = random.choice([z["id"] for z in ZONES_SEED])
+            self.db.set_kv("cat_zone", cat_zone)
+
+        # Tea cools down over time; koi get hungry at dawn & afternoon; wind chime tangles in rain
+        zones = {z["id"]: z for z in self.db.list_zones()}
+        tp = zones.get("tea_pavilion")
+        if tp and tick % 9 == 0 and tp["state"].get("tea_pot") not in ("empty", "cold"):
+            st = dict(tp["state"])
+            st["tea_pot"] = "cold"
+            self.db.update_zone_state("tea_pavilion", st)
+        kp = zones.get("koi_pond")
+        if kp and tick % 18 == 0 and kp["state"].get("koi_fed"):
+            st = dict(kp["state"])
+            st["koi_fed"] = False
+            self.db.update_zone_state("koi_pond", st)
+        bp = zones.get("bamboo_path")
+        if bp and weather in ("rain", "breeze") and tick % 11 == 0 and random.random() < 0.35:
+            st = dict(bp["state"])
+            st["chime"] = "tangled"
+            self.db.update_zone_state("bamboo_path", st)
+        bh = zones.get("book_hut")
+        if bh:
+            want_lantern = "lit" if phase in ("dusk", "night", "dawn") else "off"
+            if bh["state"].get("lantern") != want_lantern:
+                st = dict(bh["state"])
+                st["lantern"] = want_lantern
+                self.db.update_zone_state("book_hut", st)
+
+        return weather, cat_zone
+
+    def _build_resident_prompt(
+        self,
+        res: dict,
+        zones_map: dict[str, dict],
+        residents: list[dict],
+        items: list[dict],
+        notices: list[dict],
+        recent_zone_events: list[dict],
+        memories: list[dict],
+        rels: list[dict],
+        day: int,
+        t_str: str,
+        phase: str,
+        weather: str,
+        cat_zone: str,
+        lang: str,
+        bell_recent: bool,
+        vision_item: Optional[dict] = None,
+    ) -> str:
+        cur_z = zones_map[res["zone_id"]]
+        is_zh = lang == "zh"
+        z_name = cur_z["name_zh"] if is_zh else cur_z["name_en"]
+        others_here = [r for r in residents if r["zone_id"] == res["zone_id"] and r["id"] != res["id"]]
+        others_str = (
+            ", ".join(
+                f"{r['name_zh'] if is_zh else r['name_en']} ({r['last_action'] or 'nearby'}"
+                + (f', just said: "{r["last_say"]}"' if r.get("last_say") else "")
+                + ")"
+                for r in others_here
+            )
+            if others_here
+            else ("无他人" if is_zh else "nobody else here")
+        )
+        zone_items = [it for it in items if it["zone_id"] == res["zone_id"] and not it["holder_id"]]
+        items_str = (
+            "; ".join(f"{it['name']} ({it['description']})" for it in zone_items[:4])
+            if zone_items
+            else ("无特殊物件" if is_zh else "none")
+        )
+        carrying = [it for it in items if it["holder_id"] == res["id"]]
+        carry_str = ", ".join(it["name"] for it in carrying) if carrying else ("空手" if is_zh else "nothing")
+
+        cat_here = cat_zone == res["zone_id"]
+        notice_str = "; ".join(f"[{n['author']}] {n['content']}" for n in notices[:3]) or "empty"
+        mem_str = " | ".join(m["content"] for m in memories[:3]) or ("刚来到花园" if is_zh else "none yet")
+        rel_str = ", ".join(f"{rl['res_b']}({rl['affinity']:+.0f})" for rl in rels[:4]) or "neutral"
+        recent_chat = " | ".join(
+            f"{e['resident_name']}: {e['say'] or e['action_detail']}"
+            for e in recent_zone_events[:3]
+            if e["resident_id"] != res["id"]
+        ) or ("很安静" if is_zh else "quiet")
+
+        # Summarize other zones briefly so resident knows where to wander
+        zone_list_str = ", ".join(
+            f"{z['id']}({z['name_zh'] if is_zh else z['name_en']})" for z in zones_map.values()
+        )
+        z_state_str = ", ".join(f"{k}={v}" for k, v in cur_z["state"].items())
+        _za_map = {
+            "sand_court": ("rake_sand, admire_stones, daydream", "rake_sand(耙沙), 赏石, 发呆"),
+            "koi_pond": ("feed_koi, count_koi, watch_ripples", "feed_koi(喂鱼), 数鱼, 观水"),
+            "tea_pavilion": ("brew_tea, drink_tea, chat", "brew_tea(泡茶), drink_tea(喝茶), 闲聊"),
+            "bamboo_path": ("repair_chime, listen_wind, collect_pebble", "repair_chime(修风铃), 听竹风, 捡石子"),
+            "book_hut": ("read, write_journal, trim_lantern", "read(看旧书), 写日记, 拨灯笼"),
+            "rain_veranda": ("watch_sky, nap, stretch", "观云/观雨, 打盹, 伸懒腰"),
+            "noticeboard": ("pin_note:<short 1-line note>, read_notes", "pin_note:<一句短纸条>, 读告示"),
+        }
+        za_en, za_zh = _za_map.get(cur_z["id"], ("observe, daydream", "观察, 发呆"))
+        if cat_here:
+            za_en += ", pet_cat"
+            za_zh += ", pet_cat(撸猫)"
+        if zone_items:
+            za_en += ", pick_up:<item>, inspect"
+            za_zh += ", pick_up:<物件>, inspect(细看)"
+        if carrying:
+            za_en += ", drop:<item>"
+            za_zh += ", drop:<物件>"
+        za_en += ", pin_note:<short note>"
+        za_zh += ", pin_note:<贴纸条>"
+        zone_actions_en, zone_actions_zh = za_en, za_zh
+
+        if is_zh:
+            vision_hint = (
+                f"\n你眼前正放着园丁留下的图片物件「{vision_item['name']}」，请结合你看到的真实画面做出反应！"
+                if vision_item
+                else ""
+            )
+            return (
+                f"你是禅定花园里的居民「{res['name_zh']}」（{res['role_zh']}）。\n"
+                f"性格：{res['persona_zh']}\n小怪癖：{res['quirk_zh']}\n"
+                f"时间：第{day}天 {t_str}（{phase}），天气：{WEATHER_ZH.get(weather, weather)}"
+                + ("，刚才庭院铜钟响了一声。" if bell_recent else "。")
+                + f"\n当前位置：{z_name}（{cur_z['id']}），状态：{z_state_str}"
+                + ("；三花猫「年糕」正趴在这里。" if cat_here else "")
+                + f"\n同区域的人：{others_str}\n地上物件：{items_str}\n手里拿着：{carry_str}"
+                + f"\n最近动态：{recent_chat}\n告示栏最新：{notice_str}\n你的记忆：{mem_str}\n人际印象：{rel_str}"
+                + f"\n可选区域：{zone_list_str}{vision_hint}\n"
+                "规则：保持鲜明个性与小执念，禁止说“真宁静/好平和/微风拂过”这类空洞套话！如果周围没人或不想聊天，SAY 填 SILENT。\n"
+                f"当前可用动作：{zone_actions_zh}。好奇的话可以换去别的区域串门！\n"
+                "请严格只输出以下 4 行中文：\n"
+                "THOUGHT: <一句只有自己听见的私下嘀咕>\n"
+                "MOVE: <stay 或 区域id>\n"
+                "ACTION: <一个具体动作>\n"
+                "SAY: <一句自然简短的话，或 SILENT>"
+            )
+
+        vision_hint = (
+            f"\nRIGHT IN FRONT OF YOU is an image dropped by the Gardener ('{vision_item['name']}'). Look closely at what is actually in the picture and react in character!"
+            if vision_item
+            else ""
+        )
+        return (
+            f"You are {res['name_en']} ({res['role_en']}) living in a tiny Zen Garden.\n"
+            f"Personality: {res['persona_en']}\nQuirk: {res['quirk_en']}\n"
+            f"Time: Day {day}, {t_str} ({phase}) | Weather: {weather}"
+            + (" | A deep temple bell just rang!" if bell_recent else "")
+            + f"\nCurrent Zone: {z_name} [{cur_z['id']}] | State: {z_state_str}"
+            + (" | Mochi the calico cat is curled up right here!" if cat_here else "")
+            + f"\nPeople here: {others_str}\nObjects on ground: {items_str}\nCarrying: {carry_str}"
+            + f"\nRecent here: {recent_chat}\nNoticeboard: {notice_str}\nYour memories: {mem_str}\nRelationships: {rel_str}"
+            + f"\nZones: {zone_list_str}{vision_hint}\n"
+            "Rules: Be concrete, quirky, and specific to what is actually happening here. NEVER use cliché zen-brochure words like 'peaceful', 'tranquil', 'serene', or 'embrace the stillness'. "
+            "If alone or in a quiet mood, write SAY: SILENT.\n"
+            f"Actions here: {zone_actions_en}. Feel free to wander to another zone if curious, or stay!\n"
+            "Reply in EXACTLY 4 lines (no extra text):\n"
+            "THOUGHT: <1 short private inner thought>\n"
+            "MOVE: <stay or a zone id>\n"
+            "ACTION: <one concrete action>\n"
+            "SAY: <1 short natural spoken line, or SILENT>"
+        )
+
+    def _apply_action(
+        self,
+        res: dict,
+        target_zone: str,
+        action_raw: str,
+        say: str,
+        zones_map: dict[str, dict],
+        items: list[dict],
+        residents_by_zone: dict[str, list[dict]],
+        day: int,
+        tick: int,
+    ) -> tuple[str, str, str]:
+        """Mutate real world state based on resident action. Returns (action_type, action_detail, mood)."""
+        al = action_raw.lower()
+        mood = res.get("mood", "calm")
+        act_type = "observe"
+        act_detail = action_raw
+
+        # Accidental sand footprint if Fengling walks into pristine sand_court!
+        if target_zone == "sand_court" and res["zone_id"] != "sand_court" and res["id"] == "fengling":
+            sc = zones_map["sand_court"]
+            if sc["state"].get("sand") in ("pristine_ripples", "raked_spiral") and random.random() < 0.45:
+                st = dict(sc["state"])
+                st["sand"] = "footprinted"
+                self.db.update_zone_state("sand_court", st)
+                zones_map["sand_court"]["state"] = st
+
+        if "rake" in al or "耙沙" in al or "沙纹" in al:
+            if target_zone == "sand_court":
+                st = dict(zones_map["sand_court"]["state"])
+                st["sand"] = random.choice(["pristine_ripples", "raked_spiral"])
+                st["raked_by"] = res["name_en"]
+                self.db.update_zone_state("sand_court", st)
+                zones_map["sand_court"]["state"] = st
+                act_type = "rake_sand"
+                mood = "proud"
+        elif "brew" in al or "泡茶" in al or "煮茶" in al:
+            if target_zone == "tea_pavilion":
+                st = dict(zones_map["tea_pavilion"]["state"])
+                st["tea_pot"] = random.choice(["warm_oolong", "pine_needle_tea", "roasted_barley", "tangerine_tea"])
+                st["brewed_by"] = res["name_en"]
+                self.db.update_zone_state("tea_pavilion", st)
+                zones_map["tea_pavilion"]["state"] = st
+                act_type = "brew_tea"
+                mood = "warm"
+        elif "drink" in al or "sip" in al or "喝茶" in al:
+            act_type = "drink_tea"
+            mood = "cozy"
+        elif "feed" in al or "koi" in al or "喂鱼" in al or "数鱼" in al:
+            if target_zone == "koi_pond":
+                st = dict(zones_map["koi_pond"]["state"])
+                if "feed" in al or "喂" in al:
+                    st["koi_fed"] = True
+                    self.db.update_zone_state("koi_pond", st)
+                    zones_map["koi_pond"]["state"] = st
+                    act_type = "feed_koi"
+                else:
+                    act_type = "count_koi"
+                mood = "curious"
+        elif "repair" in al or "chime" in al or "修风铃" in al or "风铃" in al:
+            if target_zone == "bamboo_path":
+                st = dict(zones_map["bamboo_path"]["state"])
+                st["chime"] = "chiming"
+                self.db.update_zone_state("bamboo_path", st)
+                zones_map["bamboo_path"]["state"] = st
+                act_type = "repair_chime"
+                mood = "pleased"
+        elif "pet" in al or "cat" in al or "mochi" in al or "撸猫" in al or "猫" in al:
+            act_type = "pet_cat"
+            mood = "happy"
+        elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
+            m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
+            note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
+            if note_txt:
+                self.db.add_notice(res["name_en"], note_txt, sim_day=day, tick=tick)
+                act_type = "pin_note"
+                act_detail = f"pinned note: {note_txt[:80]}"
+                mood = "amused"
+        elif "pick_up" in al or "pick up" in al or "捡" in al or "拿起" in al:
+            for it in items:
+                if it["zone_id"] == target_zone and not it["holder_id"]:
+                    if it["name"].lower() in al or len([x for x in items if x["zone_id"] == target_zone and not x["holder_id"]]) == 1:
+                        self.db.move_item(it["id"], target_zone, res["id"])
+                        it["holder_id"] = res["id"]
+                        act_type = "pick_up"
+                        act_detail = f"picked up {it['name']}"
+                        mood = "curious"
+                        break
+        elif "drop" in al or "place" in al or "放下" in al:
+            for it in items:
+                if it["holder_id"] == res["id"]:
+                    self.db.move_item(it["id"], target_zone, "")
+                    it["holder_id"] = ""
+                    it["zone_id"] = target_zone
+                    act_type = "drop_item"
+                    act_detail = f"placed {it['name']} at {target_zone}"
+                    break
+
+        # Keep carried items moving with resident
+        for it in items:
+            if it["holder_id"] == res["id"] and it["zone_id"] != target_zone:
+                self.db.move_item(it["id"], target_zone, res["id"])
+                it["zone_id"] = target_zone
+
+        # Social affinity bump when speaking in a shared zone
+        peers = [p for p in residents_by_zone.get(target_zone, []) if p["id"] != res["id"]]
+        if say and peers:
+            for p in peers:
+                delta = 0.4
+                if target_zone == "sand_court" and zones_map["sand_court"]["state"].get("sand") == "footprinted" and res["id"] == "shizhou" and p["id"] == "fengling":
+                    delta = -0.6
+                self.db.bump_relationship(res["id"], p["id"], delta, note=say[:80])
+
+        return act_type, act_detail, mood
+
+    def step_once(self) -> dict:
+        with self._step_lock:
+            tick = int(self.db.get_kv("tick", 0)) + 1
+            day, hh, mm, t_str, phase = sim_clock(tick)
+            weather, cat_zone = self._maybe_evolve_environment(tick, phase)
+            lang = self.db.get_kv("lang", "en")
+            bell_tick = int(self.db.get_kv("bell_tick", -100))
+            bell_recent = (tick - bell_tick) <= 2
+
+            zones = self.db.list_zones()
+            zones_map = {z["id"]: z for z in zones}
+            valid_zones = set(zones_map.keys())
+            residents = self.db.list_residents()
+            items = self.db.list_items()
+            notices = self.db.list_notices(limit=4)
+
+            # Check if any resident is in the same zone as an uninspected image item -> use LFM3-VL Vision!
+            vision_targets: dict[str, dict] = {}
+            for res in residents:
+                for it in items:
+                    if (
+                        it["image_path"]
+                        and os.path.isfile(it["image_path"])
+                        and it["zone_id"] == res["zone_id"]
+                        and res["id"] not in it["inspected_by"]
+                    ):
+                        vision_targets[res["id"]] = it
+                        break
+
+            text_residents = []
+            text_prompts = []
+            raw_replies: dict[str, str] = {}
+            vision_used_ids: set[str] = set()
+            vision_count = 0
+
+            for res in residents:
+                recent_ev = [
+                    e for e in self.db.list_events(limit=12) if e["zone_id"] == res["zone_id"]
+                ][:4]
+                mems = self.db.list_memories(res["id"], limit=3)
+                rels = self.db.list_relationships(res["id"])
+                v_item = vision_targets.get(res["id"])
+                prompt = self._build_resident_prompt(
+                    res, zones_map, residents, items, notices, recent_ev, mems, rels,
+                    day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
+                )
+                if v_item is not None:
+                    txt, _ = self.runner.generate_vision(
+                        prompt, v_item["image_path"], max_tokens=120, temp=0.8, enable_thinking=False
+                    )
+                    raw_replies[res["id"]] = txt
+                    vision_used_ids.add(res["id"])
+                    self.db.mark_item_inspected(v_item["id"], res["id"])
+                    vision_count += 1
+                else:
+                    text_residents.append(res)
+                    text_prompts.append(prompt)
+
+            batch_stats = {"wall_s": 0.0, "tps": 0.0}
+            if text_prompts:
+                texts, batch_stats = self.runner.generate_batch_text(
+                    text_prompts, max_tokens=115, temp=0.88, top_p=0.92, enable_thinking=False
+                )
+                for res, txt in zip(text_residents, texts):
+                    raw_replies[res["id"]] = txt
+
+            # Parse all replies & compute new zone groupings
+            parsed_map = {}
+            residents_by_zone: dict[str, list[dict]] = {z: [] for z in valid_zones}
+            for res in residents:
+                pr = parse_resident_reply(raw_replies.get(res["id"], ""), valid_zones, res["zone_id"])
+                parsed_map[res["id"]] = pr
+                residents_by_zone[pr["target_zone"]].append(res)
+
+            step_events = []
+            for res in residents:
+                pr = parsed_map[res["id"]]
+                old_z = res["zone_id"]
+                new_z = pr["target_zone"]
+                act_type, act_detail, mood = self._apply_action(
+                    res, new_z, pr["action"], pr["say"],
+                    zones_map, items, residents_by_zone, day, tick,
+                )
+                energy = max(0.25, min(1.0, float(res.get("energy", 0.8)) + (0.08 if phase == "night" else -0.02)))
+                if res["id"] == "xingchi":
+                    energy = 0.95 if phase in ("dusk", "night") else 0.55
+
+                self.db.update_resident_runtime(
+                    res["id"], new_z, mood, energy,
+                    pr["thought"], act_detail, pr["say"], tick,
+                )
+                ev = {
+                    "tick": tick,
+                    "sim_day": day,
+                    "sim_time": t_str,
+                    "weather": weather,
+                    "zone_id": new_z,
+                    "resident_id": res["id"],
+                    "resident_name": res["name_zh"] if lang == "zh" else res["name_en"],
+                    "thought": pr["thought"],
+                    "moved_from": old_z if old_z != new_z else "",
+                    "moved_to": new_z if old_z != new_z else "",
+                    "action_type": act_type,
+                    "action_detail": act_detail,
+                    "say": pr["say"],
+                    "vision_used": res["id"] in vision_used_ids,
+                }
+                self.db.add_event(ev)
+                step_events.append(ev)
+
+            self.db.set_kv("tick", tick)
+            self.last_tick_stats = {
+                "wall_s": batch_stats.get("wall_s", 0.0),
+                "tps": batch_stats.get("tps", 0.0),
+                "vision_calls": vision_count,
+            }
+
+            # Midnight reflection & Daily Chronicle when day rolls over (hh == 0 and mm == 0)
+            if hh == 0 and mm == 0 and day > 1:
+                try:
+                    self._run_midnight_consolidation(day - 1, lang)
+                except Exception as e:
+                    print(f"[zen-garden] midnight consolidation err: {e}", flush=True)
+
+            return {
+                "tick": tick,
+                "sim_day": day,
+                "sim_time": t_str,
+                "phase": phase,
+                "weather": weather,
+                "stats": self.last_tick_stats,
+                "events": step_events,
+            }
+
+    def _run_midnight_consolidation(self, finished_day: int, lang: str):
+        """Distill each resident's day into 1 lasting memory + write a Daily Chronicle."""
+        residents = self.db.list_residents()
+        prompts = []
+        target_res = []
+        for res in residents:
+            evs = self.db.list_events_for_day(finished_day, res["id"])
+            if not evs:
+                continue
+            highlights = [
+                f"[{e['sim_time']}@{e['zone_id']}] {e['action_detail']}" + (f' "{e["say"]}"' if e["say"] else "")
+                for e in evs[-12:]
+            ]
+            if lang == "zh":
+                p = (
+                    f"你是禅定花园的「{res['name_zh']}」。回顾你第{finished_day}天的经历：\n"
+                    + "\n".join(highlights)
+                    + "\n请用1句简短的中文总结今天最让你记住的一件事、小发现或对某位邻居的印象（不超过40字）。"
+                )
+            else:
+                p = (
+                    f"You are {res['name_en']} in the Zen Garden. Review your Day {finished_day}:\n"
+                    + "\n".join(highlights)
+                    + "\nWrite ONE short personal memory (under 25 words) capturing what stuck with you today or your impression of a neighbor."
+                )
+            prompts.append(p)
+            target_res.append(res)
+
+        if prompts:
+            texts, _ = self.runner.generate_batch_text(prompts, max_tokens=60, temp=0.7, enable_thinking=False)
+            for res, txt in zip(target_res, texts):
+                clean = _clean_line(txt.splitlines()[0] if txt else "")
+                if clean:
+                    self.db.add_memory(res["id"], finished_day, clean, kind="reflection")
+
+        # Write Daily Chronicle
+        day_evs = self.db.list_events_for_day(finished_day)
+        sample_lines = [
+            f"[{e['sim_time']}] {e['resident_name']} ({e['zone_id']}): {e['action_detail']}"
+            + (f' — "{e["say"]}"' if e["say"] else "")
+            for e in day_evs[-24:]
+        ]
+        if sample_lines:
+            if lang == "zh":
+                cp = (
+                    f"你是禅定花园的编史官。以下是第{finished_day}天的节选日志：\n"
+                    + "\n".join(sample_lines)
+                    + "\n请只输出 3 行：\nHEADLINE: <简短有趣的一句话标题>\nSUMMARY: <2-3句生动的中文日报摘要>\nPOEM: <一首简短的三行俳句>"
+                )
+            else:
+                cp = (
+                    f"You are the witty chronicler of a tiny Zen Garden. Here are Day {finished_day} logs:\n"
+                    + "\n".join(sample_lines)
+                    + "\nReply in EXACTLY 3 lines:\nHEADLINE: <short witty newspaper headline>\nSUMMARY: <2-3 lively sentences summarizing the day's little dramas>\nPOEM: <one playful 3-line haiku separated by ' / '>"
+                )
+            ctexts, _ = self.runner.generate_batch_text([cp], max_tokens=160, temp=0.75, enable_thinking=False)
+            raw = ctexts[0] if ctexts else ""
+            hl, sm, pm = f"Day {finished_day} in the Zen Garden", "", ""
+            for ln in raw.splitlines():
+                ln = ln.strip()
+                if re.match(r"^HEADLINE\s*[:：]", ln, re.I):
+                    hl = _clean_line(re.split(r"[:：]", ln, 1)[1])
+                elif re.match(r"^SUMMARY\s*[:：]", ln, re.I):
+                    sm = _clean_line(re.split(r"[:：]", ln, 1)[1])
+                elif re.match(r"^POEM\s*[:：]", ln, re.I):
+                    pm = _clean_line(re.split(r"[:：]", ln, 1)[1])
+            if not sm:
+                sm = raw[:300]
+            self.db.save_chronicle(finished_day, hl, sm, pm)
+
+    def generate_chronicle_now(self) -> dict:
+        with self._step_lock:
+            tick = int(self.db.get_kv("tick", 0))
+            day, _, _, _, _ = sim_clock(tick)
+            lang = self.db.get_kv("lang", "en")
+            self._run_midnight_consolidation(day, lang)
+            chs = self.db.list_chronicles(limit=1)
+            return chs[0] if chs else {}
+
+    def get_snapshot(self) -> dict:
+        tick = int(self.db.get_kv("tick", 0))
+        day, hh, mm, t_str, phase = sim_clock(tick)
+        return {
+            "tick": tick,
+            "sim_day": day,
+            "sim_time": t_str,
+            "phase": phase,
+            "weather": self.db.get_kv("weather", "breeze"),
+            "cat_zone": self.db.get_kv("cat_zone", "rain_veranda"),
+            "lang": self.db.get_kv("lang", "en"),
+            "speed": self.db.get_kv("speed", "zen"),
+            "model_loaded": self.runner.loaded,
+            "model_name": "LFM3-VL-2B-MLX-6bit",
+            "runner_stats": dict(self.runner.stats),
+            "last_tick_stats": dict(self.last_tick_stats),
+            "zones": self.db.list_zones(),
+            "residents": self.db.list_residents(),
+            "items": self.db.list_items(),
+            "notices": self.db.list_notices(limit=10),
+            "chronicles": self.db.list_chronicles(limit=7),
+            "relationships": self.db.list_relationships(),
+        }
+
