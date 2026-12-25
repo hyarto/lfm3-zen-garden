@@ -14,6 +14,10 @@ class CoreTests(unittest.TestCase):
                                  {"koi_pond", "sand_court"}, "sand_court")
         self.assertEqual((r["target_zone"], r["say"]), ("koi_pond", ""))
 
+    def test_silent_with_punctuation_stays_silent(self):
+        for said in ("Silent.", "SILENT!", "沉默。"):
+            self.assertEqual(parse_resident_reply(f"SAY: {said}", {"koi_pond"}, "koi_pond")["say"], "", said)
+
     def test_action_keywords_are_word_bounded(self):
         self.assertFalse(action_is("cat", "locate the ladle"))
         self.assertFalse(action_is("cat", "unroll the carpet"))

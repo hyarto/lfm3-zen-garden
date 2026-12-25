@@ -264,7 +264,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
         m = re.match(r"^(?:SAY|发言|说话)\s*[:：]\s*(.+)$", line, re.I)
         if m:
             sv = _clean_line(m.group(1))
-            if sv.lower() in ("silent", "none", "nothing", "(silent)", "沉默", "无", "-"):
+            if sv.lower().rstrip(".。!！ ") in ("silent", "none", "nothing", "(silent)", "沉默", "无", "-"):
                 say = ""
             else:
                 say = sv
