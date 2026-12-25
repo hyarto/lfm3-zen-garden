@@ -157,6 +157,7 @@ class GardenDB:
             self._add_column("residents", "active", "INTEGER NOT NULL DEFAULT 1")
             self._add_column("residents", "is_custom", "INTEGER NOT NULL DEFAULT 0")
             self._add_column("residents", "leaves_day", "INTEGER NOT NULL DEFAULT 0")
+            self._add_column("chronicles", "image_path", "TEXT NOT NULL DEFAULT ''")
             self.conn.commit()
 
     def _add_column(self, table: str, column: str, decl: str):
@@ -417,7 +418,9 @@ class GardenDB:
     def save_chronicle(self, sim_day: int, headline: str, summary: str, poem: str = ""):
         with self._lock:
             self.conn.execute(
-                "INSERT OR REPLACE INTO chronicles(sim_day, headline, summary, poem, created_at) VALUES(?, ?, ?, ?, ?)",
+                "INSERT INTO chronicles(sim_day, headline, summary, poem, created_at) VALUES(?, ?, ?, ?, ?) "
+                "ON CONFLICT(sim_day) DO UPDATE SET headline=excluded.headline, summary=excluded.summary, "
+                "poem=excluded.poem, created_at=excluded.created_at",  # keeps image_path
                 (int(sim_day), headline[:160], summary[:1200], poem[:400], time.time()),
             )
             self.conn.commit()

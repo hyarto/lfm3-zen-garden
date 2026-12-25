@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from garden_api import build_router
 from garden_db import GardenDB
 from garden_engine import GardenEngine, SPEED_INTERVALS, WEATHERS
+from illustrator import Illustrator
 from runner_backends import create_runner
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,13 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 db = GardenDB(DB_PATH)
 runner = create_runner(MODEL_PATH)
 engine = GardenEngine(db, runner, tts_url=TTS15_URL)
+
+
+def _illustrated():
+    engine.version += 1
+
+
+engine.illustrator = Illustrator.from_env(db, DROPS_DIR, on_done=_illustrated)
 
 app = FastAPI(title="LFM3-VL-2B Zen Garden")
 app.include_router(build_router(engine, db))

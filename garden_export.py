@@ -1,5 +1,7 @@
 """Export one simulated day (chronicle + diaries) as Markdown or a self-contained HTML zine."""
+import base64
 import html
+import os
 
 
 def _day_data(db, day: int):
@@ -20,6 +22,8 @@ def export_markdown(db, day: int) -> str:
     out = [f"# Zen Garden — Day {day}", ""]
     if chron:
         out += [f"## {chron['headline']}", "", chron["summary"], "", f"> {chron['poem']}", ""]
+        if chron.get("image_path"):
+            out += [f"![Day {day} illustration](/drops/{os.path.basename(chron['image_path'])})", ""]
     for name, evs in sorted(diaries.items()):
         out += [f"## {name}", ""] + ["- " + _line(e).replace("\n", " ") for e in evs] + [""]
     return "\n".join(out)
@@ -32,6 +36,11 @@ def export_html(db, day: int) -> str:
     if chron:
         body.append(f"<h2>{esc(chron['headline'])}</h2><p>{esc(chron['summary'])}</p>"
                     f"<blockquote>{esc(chron['poem'])}</blockquote>")
+        path = chron.get("image_path") or ""
+        if os.path.isfile(path):  # inlined so the zine stays a single self-contained file
+            with open(path, "rb") as f:
+                body.append(f"<img alt='Day {day} illustration' style='max-width:100%;border-radius:8px' "
+                            f"src='data:image/png;base64,{base64.b64encode(f.read()).decode()}'>")
     for name, evs in sorted(diaries.items()):
         body.append(f"<h3>{esc(name)}</h3><ul>" + "".join(f"<li>{esc(_line(e))}</li>" for e in evs) + "</ul>")
     return ("<!doctype html><meta charset='utf-8'><title>Zen Garden zine</title><style>body{font:16px/1.6 Georgia,serif;"

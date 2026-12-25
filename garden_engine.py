@@ -317,6 +317,7 @@ class GardenEngine(SocialMixin):
         self._bootstrap_if_empty()
         self.rng = random.Random()
         self.version = 0  # bumped on every visible change (drives SSE)
+        self.illustrator = None  # set by the server (optional LAN image model)
         self.thinking = os.environ.get("ZEN_THINKING", "0") == "1"
         for z in ZONES_SEED:  # add zones introduced after a DB was first seeded
             if z["id"] not in {x["id"] for x in self.db.list_zones()}:
@@ -831,6 +832,7 @@ class GardenEngine(SocialMixin):
             zones_map = {z["id"]: z for z in zones}
             valid_zones = set(zones_map.keys())
             residents = self.db.list_residents()
+            self._pin_illustrations(day, hh, tick)
             items = self.db.list_items()
             notices = self.db.list_notices(limit=4)
 
@@ -883,6 +885,10 @@ class GardenEngine(SocialMixin):
                     prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
                         if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
                 if v_item is not None:
+                    if v_item["origin"] == "chronicle":
+                        prompt += (f"\n这是花园日报的插画（{v_item['description']}）。评一评你们被画得像不像。" if lang == "zh" else
+                                   f"\nThis is the garden's own chronicle illustration ({v_item['description']}). "
+                                   "In SAY, critique how you and your neighbours were drawn.")
                     if v_item["zone_id"] == GALLERY_ZONE:
                         prompt += ("\n画架上有新画片。在 ACTION 里写 archive（收藏）或 leave。" if lang == "zh" else
                                    "\nJudge the pinned picture: invent a backstory, and start ACTION with 'archive' or 'leave'.")
@@ -1097,6 +1103,11 @@ class GardenEngine(SocialMixin):
         ev = self.db.get_kv("micro_event")
         if ev and tick - ev["tick"] <= 1 and ev["zone_id"] in ("", res["zone_id"]):
             lines.append(("突发小事：" + ev["zh"]) if zh else ("Just now: " + ev["en"]))
+        easel = [i for i in self.db.list_items() if i["origin"] == "chronicle" and i["zone_id"] == GALLERY_ZONE
+                 and res["id"] not in i["inspected_by"]]
+        if easel and res["zone_id"] != GALLERY_ZONE:
+            lines.append("画架（gallery_easel）上挂着花园日报插画，听说把你也画进去了" if zh
+                         else "A painting of the garden (maybe of you) is up at gallery_easel")
         sky = self.db.get_kv("sky_note")
         if sky and tick - sky["tick"] <= 18:
             lines.append(("天空镜：" if zh else "Sky Mirror shows: ") + sky["text"])
@@ -1198,6 +1209,8 @@ class GardenEngine(SocialMixin):
             if not sm:
                 sm = raw[:300]
             self.db.save_chronicle(finished_day, hl, sm, pm)
+            if self.illustrator:
+                self.illustrator.request(finished_day)
 
     def generate_chronicle_now(self) -> dict:
         with self._step_lock:

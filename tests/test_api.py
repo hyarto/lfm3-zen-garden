@@ -6,6 +6,7 @@ import unittest
 from helpers import ROOT  # noqa: F401  (sets sys.path)
 
 os.environ["ZEN_BACKEND"] = "mock"
+os.environ["QWEN_IMG_URL"] = "off"
 os.environ["ZEN_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "api.sqlite3")
 
 from fastapi.testclient import TestClient  # noqa: E402

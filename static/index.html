@@ -447,6 +447,7 @@ function renderChronicles() {
           <div class="chron-hl">Day ${c.sim_day} · ${esc(c.headline)}</div>
           <button style="font-size:11px;padding:3px 8px" onclick="speakChronicle(${idx})">🔊 .15 朗读</button>
         </div>
+        ${c.image_path ? `<img loading="lazy" alt="Day ${c.sim_day} 插画" src="/drops/${esc(c.image_path.split('/').pop())}?v=${Math.floor(c.created_at || 0)}" style="width:100%;max-width:420px;border-radius:10px;margin:6px auto;display:block">` : ''}
         <div style="font-size:12.5px;color:#d6dcd7">${esc(c.summary)}</div>
         ${c.poem ? `<div class="chron-poem">${esc(c.poem)}</div>` : ''}
       </div>`).join('')

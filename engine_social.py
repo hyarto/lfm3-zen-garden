@@ -194,6 +194,27 @@ class SocialMixin:
                     self.db.add_memory(other["id"], day, f"{r['name_en']} the {r['role_en']} visited and left a souvenir.",
                                        kind="legend", salience=0.8)
 
+    # ---- illustrated chronicle: pin yesterday's picture for the residents to look at
+    def _pin_illustrations(self, day: int, hh: int, tick: int):
+        queue = self.db.get_kv("easel_queue", [])
+        ready = [d for d in queue if d < day and 6 <= hh < 20]
+        for d in ready:
+            rows = self.db.query("SELECT * FROM chronicles WHERE sim_day=?", (d,))
+            path = rows[0]["image_path"] if rows else ""
+            if not path or not os.path.isfile(path):
+                continue
+            for it in self.db.list_items():
+                if it["image_path"] == path:  # redrawn: replace the old pin
+                    self.db.delete_item(it["id"])
+                    self.db.execute("DELETE FROM item_votes WHERE item_id=?", (it["id"],))
+            self.db.add_item(f"Chronicle Illustration, Day {d}",
+                             f"How Day {d} was drawn: {rows[0]['headline']}"[:200],
+                             GALLERY_ZONE, origin="chronicle", image_path=path, tick=tick)
+            self.db.add_notice("Gallery Club", f"Day {d} has been painted! Come see how you were drawn at the gallery_easel.",
+                               sim_day=day, tick=tick)
+        if ready:
+            self.db.set_kv("easel_queue", [d for d in self.db.get_kv("easel_queue", []) if d not in ready])
+
     # ---- gallery easel
     def _gallery_vote(self, item: dict, res: dict, action: str, say: str, day: int, tick: int):
         if item["zone_id"] != GALLERY_ZONE:
