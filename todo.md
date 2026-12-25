@@ -68,5 +68,6 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
   - Step 1 (done): agentic loop. **Fixed: every offered action id (`rake_sand`, `feed_koi`, …) was a no-op**
     (regex `\b` vs `_`). Added own-last-turn recap + failure feedback, self-echo guard, relationships as
     names+words, conversation transcript + memories, duplicate-note guard, daytime episodic memories.
-  - Step 2 (next): replace flat canvas with a layered painterly renderer (`static/scene.js`).
+  - Step 2 (done): `static/scene.js` replaces the flat canvas + `fx.js`. Checked in headless Chromium:
+    morning / dusk / rain night / winter mist / autumn, ambient mode, 390px phone, no console errors.
 - [ ] [M4] Check the real model uses the failure feedback (MOVE before acting); watch prompt length (~500 tokens now)

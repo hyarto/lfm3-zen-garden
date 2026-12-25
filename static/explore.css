@@ -16,3 +16,14 @@ body.ambient #ambientExit { display: block; position: fixed; top: 10px; right: 1
   button, select, input { min-height: 34px; }
   .dock-label { width: 100%; }
 }
+
+/* lacquer-and-paper shell around the painted canvas */
+body { background: radial-gradient(1200px 600px at 20% -10%, #25302a 0%, var(--bg) 60%) fixed; }
+.brand h1, .chron-hl, .chron-poem, .tab { font-family: "Songti SC","Noto Serif SC","STSong","Noto Serif CJK SC",serif; }
+.card { box-shadow: 0 18px 50px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,244,214,.05); background: linear-gradient(180deg,#1a2220,#151b19); }
+.canvas-wrap { border: 3px solid #4a3626; box-shadow: 0 0 0 1px #9a7a4a55, 0 10px 36px rgba(0,0,0,.5); }
+.ev-card { animation: ev-in .35s ease-out; }
+@keyframes ev-in { from { opacity: .4; transform: translateY(-4px); } }
+body.ambient { background: #0c1116; }
+body.ambient .canvas-wrap { border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .ev-card { animation: none; } }

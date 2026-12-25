@@ -35,7 +35,7 @@ Instead of using cloud APIs or heavy 70B models that burn tokens and stall out, 
 - `garden_db.py` — SQLite WAL persistence (`zones`, `residents`, `items`, `events`, `memories`, `relationships`, `noticeboard`, `chronicles`, `world_kv`).
 - `garden_engine.py` — Core world simulation loop (`step_once`), physical action resolver, natural weather/cat drift, anti-cliché zone-aware prompting, and midnight memory reflection + Daily Chronicle writer.
 - `garden_server.py` — FastAPI backend serving the live Web UI, REST APIs, Gardener interventions (drop items/photos, pull postcards, change weather, ring temple bell, pin notes), and LAN TTS proxy.
-- `static/index.html` — Self-contained HTML5 `<canvas>` animated Zen Garden (day/night palettes, swimming koi, tea steam, swaying bamboo, rain/mist/fireflies, gliding resident avatars, speech/thought bubbles, and Soul Inspector).
+- `static/index.html` + `static/scene.js` — zero-asset painterly `<canvas>` garden (ink-wash sky, roofed pavilions, koi pond, raked sand, walking robed residents, lantern-lit nights, seasons/weather, collision-avoiding speech bubbles) plus the Soul Inspector UI.
 
 ---
 

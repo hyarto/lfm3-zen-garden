@@ -41,7 +41,8 @@ agent_mind.py      — retrieval, gossip, micro-events, projects, rituals (pure 
 engine_social.py   — SocialMixin: dialogue, whisper, studio/visitors, gallery votes, periodic vision
 garden_api.py      — newer endpoints incl. SSE; garden_command.py / garden_export.py helpers
 snapshot.py        — Pillow zone renderer for self-vision
-static/fx.js, audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
+static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
+static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
 eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
 ```
 
