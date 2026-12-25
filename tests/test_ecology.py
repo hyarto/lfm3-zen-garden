@@ -61,6 +61,17 @@ class CraftingTests(unittest.TestCase):
             self.assertEqual(world_rules.offered_key(key), key)
             self.assertEqual(len(world_rules.offer([(key, "")], {"thirst": 0, "boredom": 0}, {}, set(), random.Random())), 1)
 
+    def test_note_text_is_not_a_deed(self):
+        self.assertEqual(ecology.craft_intent("pin_note: who will craft pine needle tea?"), "")
+        self.assertEqual(ecology.craft_intent("贴纸条：谁想喝松针茶"), "")
+
+    def test_wordless_events_keep_the_speech_bubble(self):
+        eng = make_engine()
+        eng.db.execute("UPDATE residents SET last_say='Mind the gravel.' WHERE id='shizhou'")
+        res = next(r for r in eng.db.list_residents() if r["id"] == "shizhou")
+        eng._emit(res, "", "find_clue", "notices a ring")
+        self.assertEqual(next(r for r in eng.db.list_residents() if r["id"] == "shizhou")["last_say"], "Mind the gravel.")
+
     def test_long_run_stays_healthy(self):
         random.seed(5)
         eng = make_engine(seed=5)

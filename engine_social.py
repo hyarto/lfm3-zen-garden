@@ -64,7 +64,8 @@ class SocialMixin:
               "moved_from": "", "moved_to": "", "action_type": action_type, "action_detail": detail,
               "say": say, "vision_used": vision}
         ev["id"] = self.db.add_event(ev)
-        self.db.execute("UPDATE residents SET last_say=? WHERE id=?", (say, res["id"]))
+        if say:  # a wordless event (find_clue, look_around) keeps the speech bubble
+            self.db.execute("UPDATE residents SET last_say=? WHERE id=?", (say, res["id"]))
         self.version += 1
         return ev
 

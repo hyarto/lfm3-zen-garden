@@ -134,7 +134,8 @@ def build_router(engine, db) -> APIRouter:
     @router.get("/api/history/highlights")
     def history_highlights(day: Optional[int] = None, limit: int = 50):
         sql = ("SELECT * FROM events WHERE (vision_used=1 OR action_type IN "
-               "('pin_note','start_ritual','whisper','pick_up'))")
+               "('pin_note','start_ritual','whisper','pick_up','find_clue','solve_mystery',"
+               "'craft_tea','craft_chime','bind_book'))")
         args: tuple = ()
         if day is not None:
             sql, args = sql + " AND sim_day=?", (day,)
