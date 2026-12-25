@@ -61,6 +61,24 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [ ] Art is procedural canvas layering, not the ukiyo-e / isometric redraw in R1.1; no sitting poses or soft shadows
 - [ ] Distinct per-resident TTS voices (only mood → emotion today)
 
+## Proposal: less loop-prone agents (S3, discussion only — NOT implemented, await owner go-ahead)
+
+Causes seen in code (probed with the real `agent_mind` functions, **not** with the real model):
+- `is_echo` only compares SAY with the speaker's own recent SAY; a paraphrase scored 0.12 (threshold 0.8).
+- `_check_repetition` reads SAY only, exact trigrams, garden-wide: 6 same-topic lines scored 0.00; action loops are invisible.
+- `last_thought` is part of the memory retrieval query, so a thought pulls back memories that feed the same thought.
+- One project per resident; `new_project` returns the same one again after 3 days. Persona/quirk/project are in every tick.
+- A repeated successful action (rake, feed) succeeds every time: no habituation in the world.
+- To check on device: recap quoting own last line and the fixed action order may anchor a 2B model.
+
+Order of work (principle: change the model's input and let code decide; "don't repeat" is weak on 2B):
+- [ ] L1 Per-resident loop score (zone + action_type + topic tokens of thought/say/action); add to `eval_emergence.py`; record a baseline
+- [ ] L2 Cut self-reinforcement: no `last_thought` in the query while looping, cooldown for just-used memories, dedupe reflections
+- [ ] L3 Graded intervention: hide looped topic from context -> withdraw looped action -> code forces a move / targeted micro-event
+- [ ] L4 World habituation (repeat gives a different result) and simple needs that change the offered actions
+- [ ] L5 Several projects per resident; show quirk only sometimes; shuffle action order
+- [ ] L6 Optional: best-of-N for looping residents only; sampling tweaks (verify `mlx-vlm` batch support first)
+
 ## Session log
 - S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verified with mock backend,
   unit/API tests and headless Chromium. Implemented F1–F5, E1–E8, A1–A6, U1–U9, V1–V3 (first versions).
@@ -71,3 +89,4 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
   - Step 2 (done): `static/scene.js` replaces the flat canvas + `fx.js`. Checked in headless Chromium:
     morning / dusk / rain night / winter mist / autumn, ambient mode, 390px phone, no console errors.
 - [ ] [M4] Check the real model uses the failure feedback (MOVE before acting); watch prompt length (~500 tokens now)
+- S3: analysed why agents fall into loops and wrote the proposal above. No code changed. 27/27 tests pass (Linux, mock).
