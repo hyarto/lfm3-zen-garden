@@ -60,6 +60,8 @@ class LoopTests(unittest.TestCase):
                                    ("pet_cat", "rain_veranda", "pet_cat")):
             got = eng._apply_action(res, zone, action, "", zones, eng.db.list_items(), {}, 1, 1)[0]
             self.assertEqual(got, want, action)
+        got = eng._apply_action(res, "koi_pond", "pet_cat", "", zones, eng.db.list_items(), {}, 1, 1)[0]
+        self.assertEqual(got, "observe")  # Mochi is on the veranda
         eng.db.add_item("brass chime", "", "bamboo_path")
         got = eng._apply_action(res, "bamboo_path", "pick_up:brass chime", "", zones, eng.db.list_items(), {}, 1, 1)
         self.assertEqual(got[0], "pick_up")

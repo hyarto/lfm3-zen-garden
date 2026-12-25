@@ -668,7 +668,7 @@ class GardenEngine(SocialMixin):
                 zones_map["bamboo_path"]["state"] = st
                 act_type = "repair_chime"
                 mood = "pleased"
-        elif not verb_first and action_is("cat", al):
+        elif not verb_first and action_is("cat", al) and target_zone == self.db.get_kv("cat_zone", "rain_veranda"):
             act_type = "pet_cat"
             mood = "happy"
         elif action_is("pick_up", al):
@@ -890,6 +890,13 @@ class GardenEngine(SocialMixin):
     def _record_outcome(self, res: dict, zone_id: str, action: str, act_type: str, zones_map: dict, tick: int):
         """Close the observe-act loop: tell the resident next tick when an action had no effect."""
         if act_type != "observe":
+            return
+        cat_zone = self.db.get_kv("cat_zone", "rain_veranda")
+        if zone_id != cat_zone and re.match(r"\s*(?:pet[ _]cat|撸猫)", action, re.I):
+            z = zones_map[cat_zone]
+            self.db.set_kv(f"outcome:{res['id']}", {
+                "tick": tick, "en": f"Mochi was not there; she is at {cat_zone} ({z['name_en']})",
+                "zh": f"年糕不在这儿，它在{z['name_zh']}（{cat_zone}）"})
             return
         for kind, home in self._ACTION_HOME:
             if zone_id != home and action_is(kind, action):
