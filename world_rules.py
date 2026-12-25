@@ -90,7 +90,7 @@ def offered_key(action_id: str) -> str:
     """The loop_score.action_key an offered action id would end up with."""
     base = action_id.split(":")[0]
     if base in ("rake_sand", "brew_tea", "drink_tea", "feed_koi", "count_koi", "repair_chime",
-                "pet_cat", "pin_note", "start_ritual", "read_notes"):
+                "pet_cat", "pin_note", "start_ritual"):
         return base
     return "observe:" + " ".join(base.split("_")[:2])
 

@@ -19,6 +19,15 @@ THRESHOLD = 0.6
 _NOT_TURNS = ("reply", "whisper", "look_around")  # extra lines, not a world tick
 
 
+# zh mode: the model answers with the zh menu labels; give them the same key as the English ids
+_ZH_ACTIONS = {
+    "赏石": "admire stones", "发呆": "daydream", "观水": "watch ripples", "闲聊": "chat", "听竹风": "listen wind",
+    "捡石子": "collect pebble", "看旧书": "read", "写日记": "write journal", "拨灯笼": "trim lantern",
+    "观云": "watch sky", "观雨": "watch sky", "打盹": "nap", "伸懒腰": "stretch", "看画": "study picture",
+    "评画": "critique", "写生": "sketch", "细看": "inspect", "读告示": "read notes",
+}
+
+
 def stem(word: str) -> str:
     return re.sub(r"(?:ing|ed|es|s)$", "", word) if len(word) > 4 else word
 
@@ -37,6 +46,9 @@ def action_key(ev: dict) -> str:
     if kind != "observe":
         return kind
     # free-form actions all land in "observe": tell them apart by their first words
+    for label, english in _ZH_ACTIONS.items():
+        if label in _attempt(ev):
+            return "observe:" + english
     words = re.findall(r"[a-z]+|[\u4e00-\u9fff]{1,4}", _attempt(ev).lower().replace("_", " "))
     words = [w for w in words if w not in ("a", "an", "the", "at", "to", "my", "some")]
     return "observe:" + " ".join(words[:2])

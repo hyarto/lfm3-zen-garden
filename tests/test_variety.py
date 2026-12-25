@@ -94,6 +94,14 @@ class WorldTests(unittest.TestCase):
 
 
 class VarietyTests(unittest.TestCase):
+    def test_menu_ids_and_replies_share_keys_in_both_languages(self):
+        import loop_score
+        for offered, replies in (("admire_stones", ("admire the stones", "赏石")), ("read_notes", ("read_notes", "读告示")),
+                                 ("watch_sky", ("watch_sky", "观云/观雨"))):
+            for said in replies:
+                got = loop_score.action_key({"action_type": "observe", "action_detail": said})
+                self.assertEqual(got, world_rules.offered_key(offered), said)
+
     def test_projects_rotate_on_expiry_and_completion(self):
         eng = make_engine()
         first = eng.project_for("shizhou", 1)["title_en"]
