@@ -31,15 +31,15 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [x] A6 History API for time travel (R1.3)
 
 ## P2 — Frontend (Track 1, 4)
-- [ ] U1 SSE client
-- [ ] U2 Web Audio soundscape + bell (R4.1)
-- [ ] U3 Radio mode: auto-narrate via TTS, mood → emotion (R4.2)
-- [ ] U4 Ambient screensaver mode + mobile layout (R1.3)
-- [ ] U5 Relationship graph (R1.3)
-- [ ] U6 Time-travel scrubber (R1.3)
-- [ ] U7 Seasons, sun/moon arc, lantern glow (R1.1)
-- [ ] U8 Sand raking trail, stepping-stone paths, held items, cat animations (R1.1)
-- [ ] U9 Whisper / studio / export controls
+- [x] U1 SSE client
+- [x] U2 Web Audio soundscape + bell (R4.1)
+- [x] U3 Radio mode: auto-narrate via TTS, mood → emotion (R4.2)
+- [x] U4 Ambient screensaver mode + mobile layout (R1.3)
+- [x] U5 Relationship graph (R1.3)
+- [x] U6 Time-travel scrubber (R1.3)
+- [x] U7 Seasons, sun/moon arc, lantern glow (R1.1)
+- [x] U8 Sand raking trail, stepping-stone paths, held items, cat animations (R1.1)
+- [x] U9 Whisper / studio / export controls
 
 ## P2 — Vision (Track 3)
 - [x] V1 Gallery easel: gather, critique, vote to archive (R3.2)

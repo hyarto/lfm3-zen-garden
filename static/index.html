@@ -143,6 +143,7 @@
   }
   .toast.show { display: block; }
 </style>
+<link rel="stylesheet" href="/static/explore.css" />
 </head>
 <body>
 <header>
@@ -159,6 +160,9 @@
     <button id="spTimelapse" onclick="setSpeed('timelapse')">⚡ 快进</button>
     <button class="jade" id="btnStep" onclick="manualStep()">⏭ 单步</button>
     <button id="btnLang" onclick="toggleLang()">🌐 EN</button>
+    <button id="btnSound" title="环境音景">🔈 音景</button>
+    <button id="btnRadio" title="自动朗读日报与精彩发言（需 TTS 节点）">📻 电台</button>
+    <button id="btnAmbient" title="全屏屏保模式，Esc 退出">🌌 屏保</button>
   </div>
 </header>
 
@@ -199,6 +203,7 @@
           <option value="book_hut">旧书木屋</option>
           <option value="rain_veranda">观雨廊</option>
           <option value="noticeboard">木牌告示栏</option>
+          <option value="gallery_easel">露天画架</option>
         </select>
         <button onclick="dropItem()">放进花园</button>
         <button class="jade" onclick="dropFromFeed()" title="从 .16 24h Feed 随机抽一张图投进花园，居民会用 LFM3-VL 视觉亲自看图！">📮 投一张 .16 明信片 (Vision)</button>
@@ -222,16 +227,38 @@
       <button class="tab" id="tabNotices" onclick="switchTab('notices')">📌 告示栏</button>
       <button class="tab" id="tabChronicles" onclick="switchTab('chronicles')">📖 日报</button>
       <button class="tab" id="tabSoul" onclick="switchTab('soul')">👤 居民档案</button>
+      <button class="tab" id="tabExplore">🧭 探索</button>
     </div>
 
     <div id="paneStream" class="feed-list"></div>
     <div id="paneNotices" class="feed-list" style="display:none"></div>
     <div id="paneChronicles" class="feed-list" style="display:none"></div>
     <div id="paneSoul" class="feed-list" style="display:none"></div>
+    <div id="paneExplore" class="feed-list" style="display:none">
+      <div class="chron-card"><strong>🤫 耳语 / 赠礼</strong>
+        <select id="wsWho"></select><input id="wsMsg" placeholder="悄悄问一句…" maxlength="240" />
+        <input id="wsGift" placeholder="直接塞到手里的礼物（可选）" maxlength="60" />
+        <button id="wsSend">送出</button><div id="wsReply" class="ev-thought"></div></div>
+      <div class="chron-card"><strong>🗣️ 园丁口令</strong>
+        <input id="cmdText" placeholder="下雨，然后告诉茶眠说桥上有封信" maxlength="400" /><button id="cmdSend">执行</button></div>
+      <div class="chron-card"><strong>🤝 关系图</strong><canvas id="relGraph" width="420" height="300"></canvas></div>
+      <div class="chron-card"><strong>🎯 心愿与仪式</strong><div id="traditions"></div></div>
+      <div class="chron-card"><strong>⏳ 时间旅行</strong><input id="ttSlider" type="range" />
+        <div class="dock-row"><span id="ttLabel">实时</span><button id="ttLive">回到现在</button></div><div id="highlights"></div></div>
+      <div class="chron-card"><strong>🧑‍🎨 居民工作室</strong>
+        <input id="stName" placeholder="名字" maxlength="30" /><input id="stPersona" placeholder="性格（英文效果更好）" maxlength="300" />
+        <div class="dock-row"><input id="stColor" type="color" value="#facc15" /><select id="stZone"></select>
+          <label><input id="stVisitor" type="checkbox" /> 旅人（住 2 天）</label><button id="stCreate">邀请入园</button></div>
+        <div id="stGuests" class="dock-row"></div></div>
+      <div class="chron-card"><strong>📰 导出今日小报</strong>
+        <div class="dock-row"><button id="exp_md">Markdown</button><button id="exp_html">HTML</button></div></div>
+    </div>
   </section>
 </main>
 
 <div class="toast" id="toast"></div>
+<div id="ambientLine"></div>
+<button id="ambientExit">✕</button>
 <audio id="ttsAudio" style="display:none"></audio>
 
 <script>
@@ -317,7 +344,7 @@ function renderHeader() {
   document.getElementById('weatherPill').textContent = `${WEATHER_ICON[w]||'🍃'} ${WEATHER_ZH[w]||w}`;
   const rs = state.runner_stats || {};
   document.getElementById('perfPill').textContent = state.model_loaded
-    ? `LFM3-VL-2B · ${rs.last_tps ? rs.last_tps+' tok/s' : 'Ready'} · ${rs.peak_mem_mb ? (rs.peak_mem_mb/1024).toFixed(2)+'GB' : ''}`
+    ? `${state.model_name.replace('-MLX-6bit', '')} · ${rs.last_tps ? rs.last_tps+' tok/s' : 'Ready'} · ${rs.peak_mem_mb ? (rs.peak_mem_mb/1024).toFixed(2)+'GB' : ''}`
     : 'LFM3-VL-2B 加载中…';
   document.getElementById('hudStats').textContent =
     `Tick #${state.tick} · 批处理 ${state.last_tick_stats?.wall_s || 0}s · Vision ${rs.vision_calls || 0} 次`;
@@ -760,14 +787,6 @@ function drawGarden(ts) {
     }
   }
 
-  // Mochi the Calico Cat
-  if (state && zmap[state.cat_zone]) {
-    const cz = zmap[state.cat_zone];
-    const mx = cz.x * 880 + 36, my = cz.y * 540 + 24;
-    ctx.font = '15px sans-serif';
-    ctx.fillText('🐈', mx, my);
-  }
-
   // Dropped Items markers
   if (state) {
     for (const it of state.items) {
@@ -858,9 +877,15 @@ function roundRect(c, x, y, w, h, r) {
   c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
 }
 
+let pollTimer = null;
+</script>
+<script src="/static/fx.js"></script>
+<script src="/static/audio.js"></script>
+<script src="/static/explore.js"></script>
+<script>
 poll();
-setInterval(poll, 3000);
-requestAnimationFrame(drawGarden);
+pollTimer = pollTimer || setInterval(() => poll(), 3000);
+requestAnimationFrame(ts => drawGarden(ts));
 </script>
 </body>
 </html>

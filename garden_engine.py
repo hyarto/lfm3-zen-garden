@@ -503,6 +503,7 @@ class GardenEngine(SocialMixin):
             "book_hut": ("read, write_journal, trim_lantern", "read(看旧书), 写日记, 拨灯笼"),
             "rain_veranda": ("watch_sky, nap, stretch", "观云/观雨, 打盹, 伸懒腰"),
             "noticeboard": ("pin_note:<short 1-line note>, read_notes", "pin_note:<一句短纸条>, 读告示"),
+            "gallery_easel": ("study_picture, critique, sketch", "看画, 评画, 写生"),
         }
         za_en, za_zh = _za_map.get(cur_z["id"], ("observe, daydream", "观察, 发呆"))
         if cat_here:
@@ -516,6 +517,9 @@ class GardenEngine(SocialMixin):
             za_zh += ", drop:<物件>"
         za_en += ", pin_note:<short note>"
         za_zh += ", pin_note:<贴纸条>"
+        if cur_z["id"] in ("tea_pavilion", "rain_veranda", "noticeboard") and self.rng.random() < 0.12:
+            za_en += ", start_ritual:<name of a new garden ritual>"
+            za_zh += ", start_ritual:<新仪式名>"
         zone_actions_en, zone_actions_zh = za_en, za_zh
 
         if is_zh:
