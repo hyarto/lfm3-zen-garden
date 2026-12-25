@@ -39,7 +39,9 @@ def compute_metrics(events: list[dict], memories: list[dict]) -> dict:
         "zone_mobility_entropy": round(entropy(collections.Counter(e["zone_id"] for e in turns)), 3),
         "move_rate": round(sum(bool(e["moved_to"]) for e in turns) / n, 3),
         "social_interaction_density": round(sum(e["action_type"] == "reply" for e in events) / n, 3),
-        "action_validity_rate": round(sum(e["action_type"] != "observe" for e in turns) / n, 3),
+        "action_validity_rate": round(sum(e["action_type"] != "observe" and not e["action_type"].startswith("futile_")
+                                          for e in turns) / n, 3),
+        "futile_ratio": round(sum(e["action_type"].startswith("futile_") for e in turns) / n, 3),
         "memories": len(memories),
         "gossip_memories": heard,
         "loop": score_events(sorted(events, key=lambda e: e.get("id", 0))),

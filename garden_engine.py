@@ -18,6 +18,7 @@ from typing import Optional
 
 import agent_mind as mind
 import loop_score
+import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin
 from garden_db import GardenDB
 
@@ -215,6 +216,9 @@ ACTION_PATTERNS = {
     "pick_up": r"\bpick(?:s|ed|ing)?[ _]up\b|捡|拿起",
     "drop": r"\b(?:drop(?:s|ped|ping)?|place[sd]?|placing)\b|放下",
 }
+
+
+VERB_FIRST = re.compile(r"\s*(pick[ _]?up|drop|捡起?|拿起|放下)")
 
 
 def action_is(kind: str, text: str) -> bool:
@@ -515,21 +519,26 @@ class GardenEngine(SocialMixin):
             "gallery_easel": ("study_picture, critique, sketch", "看画, 评画, 写生"),
         }
         za_en, za_zh = _za_map.get(cur_z["id"], ("observe, daydream", "观察, 发呆"))
+        actions = list(zip(za_en.split(", "), za_zh.split(", ")))
         if cat_here:
-            za_en += ", pet_cat"
-            za_zh += ", pet_cat(撸猫)"
+            actions.append(("pet_cat", "pet_cat(撸猫)"))
         if zone_items:
-            za_en += ", pick_up:<item>, inspect"
-            za_zh += ", pick_up:<物件>, inspect(细看)"
+            actions += [("pick_up:<item>", "pick_up:<物件>"), ("inspect", "inspect(细看)")]
         if carrying:
-            za_en += ", drop:<item>"
-            za_zh += ", drop:<物件>"
-        za_en += ", pin_note:<short note>"
-        za_zh += ", pin_note:<贴纸条>"
+            actions.append(("drop:<item>", "drop:<物件>"))
+        actions.append(("pin_note:<short note>", "pin_note:<贴纸条>"))
+        needs = self.needs_for(res["id"])
+        own = self.db.list_events(limit=30, resident_id=res["id"])
+        recent_keys = {loop_score.action_key(e) for e in loop_score.own_turns(own)[:world_rules.HABIT_WINDOW]}
+        actions = world_rules.offer(actions, needs, cur_z["state"], recent_keys, self.rng)
         if cur_z["id"] in ("tea_pavilion", "rain_veranda", "noticeboard") and self.rng.random() < 0.12:
-            za_en += ", start_ritual:<name of a new garden ritual>"
-            za_zh += ", start_ritual:<新仪式名>"
-        zone_actions_en, zone_actions_zh = za_en, za_zh
+            actions.append(("start_ritual:<name of a new garden ritual>", "start_ritual:<新仪式名>"))
+        zone_actions_en = ", ".join(a[0] for a in actions)
+        zone_actions_zh = ", ".join(a[1] for a in actions)
+        visited = {e["zone_id"] for e in own[:12]} | {cur_z["id"]}
+        fresh = sorted(set(zones_map) - visited) or sorted(set(zones_map) - {cur_z["id"]})
+        need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh)
+        need_str = ("\n" + ("；" if is_zh else ". ").join(need_lines)) if need_lines else ""
 
         if is_zh:
             vision_hint = (
@@ -546,7 +555,7 @@ class GardenEngine(SocialMixin):
                 + ("；三花猫「年糕」正趴在这里。" if cat_here else "")
                 + f"\n同区域的人：{others_str}\n地上物件：{items_str}\n手里拿着：{carry_str}"
                 + f"\n最近动态：{recent_chat}\n告示栏最新：{notice_str}\n你的记忆：{mem_str}\n人际印象：{rel_str}"
-                + f"\n可选区域：{zone_list_str}{vision_hint}\n"
+                + f"\n可选区域：{zone_list_str}{need_str}{vision_hint}\n"
                 "规则：保持鲜明个性与小执念，禁止说“真宁静/好平和/微风拂过”这类空洞套话！如果周围没人或不想聊天，SAY 填 SILENT。\n"
                 f"当前可用动作：{zone_actions_zh}。好奇的话可以换去别的区域串门！\n"
                 "请严格只输出以下 4 行中文：\n"
@@ -570,7 +579,7 @@ class GardenEngine(SocialMixin):
             + (" | Mochi the calico cat is curled up right here!" if cat_here else "")
             + f"\nPeople here: {others_str}\nObjects on ground: {items_str}\nCarrying: {carry_str}"
             + f"\nRecent here: {recent_chat}\nNoticeboard: {notice_str}\nYour memories: {mem_str}\nRelationships: {rel_str}"
-            + f"\nZones: {zone_list_str}{vision_hint}\n"
+            + f"\nZones: {zone_list_str}{need_str}{vision_hint}\n"
             "Rules: Be concrete, quirky, and specific to what is actually happening here. NEVER use cliché zen-brochure words like 'peaceful', 'tranquil', 'serene', or 'embrace the stillness'. "
             "If alone or in a quiet mood, write SAY: SILENT.\n"
             f"Actions here: {zone_actions_en}. Feel free to wander to another zone if curious, or stay!\n"
@@ -609,9 +618,26 @@ class GardenEngine(SocialMixin):
                 zones_map["sand_court"]["state"] = st
 
         # "pick_up:brass chime" is about picking up, not about chimes: the verb wins
-        verb_first = re.match(r"\s*(pick[ _]?up|drop|捡起?|拿起|放下)", al)
+        verb_first = VERB_FIRST.match(al)
         ritual = mind.RITUAL_RE.search(action_raw)
-        if ritual:
+        kind = None if ritual else self._intent(action_raw, target_zone)
+        times, result, note = 0, "ok", ""
+        if kind:
+            times = self._times_done(res["id"], kind)
+            result, en, zh = world_rules.habituate(
+                kind, times, zones_map[target_zone]["state"], self.needs_for(res["id"])["thirst"],
+                target_zone, self.rng)
+            note = zh if self.db.get_kv("lang", "en") == "zh" else en
+            if result != "ok":
+                self.db.set_kv(f"outcome:{res['id']}", {"tick": tick, "en": en, "zh": zh})
+        if result == "futile":
+            act_type = world_rules.FUTILE + kind
+            act_detail = f"{action_raw[:60]} — {note}"
+            mood = "restless"
+            if kind == "pet_cat":
+                others = sorted(set(zones_map) - {target_zone})
+                self.db.set_kv("cat_zone", self.rng.choice(others))
+        elif ritual:
             name = _clean_line(ritual.group(1))[:60]
             if name and len(self.db.query("SELECT name FROM rituals")) < 5:
                 hour = sim_clock(tick)[1]
@@ -692,6 +718,9 @@ class GardenEngine(SocialMixin):
                     act_detail = f"placed {it['name']} at {target_zone}"
                     break
 
+        if result == "twist":
+            act_detail = f"{action_raw[:60]} — {note}"
+
         # Keep carried items moving with resident
         for it in items:
             if it["holder_id"] == res["id"] and it["zone_id"] != target_zone:
@@ -708,6 +737,38 @@ class GardenEngine(SocialMixin):
                 self.db.bump_relationship(res["id"], p["id"], delta, note=say[:80])
 
         return act_type, act_detail, mood
+
+    def needs_for(self, res_id: str) -> dict:
+        return self.db.get_kv(f"needs:{res_id}") or world_rules.initial_needs(res_id)
+
+    def _times_done(self, res_id: str, kind: str) -> int:
+        turns = loop_score.own_turns(self.db.list_events(limit=30, resident_id=res_id))
+        return sum(loop_score.action_key(e) == kind for e in turns[:world_rules.HABIT_WINDOW])
+
+    def _intent(self, action_raw: str, zone: str) -> Optional[str]:
+        """Which world action this would be, in the same order _apply_action tries them."""
+        al = action_raw.lower()
+        if al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
+            return "pin_note"
+        if VERB_FIRST.match(al):
+            return None
+        if action_is("rake", al):
+            return "rake_sand" if zone == "sand_court" else None
+        if action_is("brew", al):
+            return "brew_tea" if zone == "tea_pavilion" else None
+        if action_is("drink", al):
+            return "drink_tea"
+        if action_is("koi", al):
+            if zone != "koi_pond":
+                return None
+            return "feed_koi" if "feed" in al or "喂" in al else "count_koi"
+        if action_is("chime", al):
+            return "repair_chime" if zone == "bamboo_path" else None
+        if action_is("cat", al):
+            return "pet_cat" if zone == self.db.get_kv("cat_zone", "rain_veranda") else None
+        if action_is("pick_up", al) or action_is("drop", al) or not al.strip() or al == "idle":
+            return None
+        return loop_score.action_key({"action_type": "observe", "action_detail": action_raw})
 
     def step_once(self) -> dict:
         with self._step_lock:
@@ -808,6 +869,8 @@ class GardenEngine(SocialMixin):
                 own = [e["say"] for e in self.db.list_events(limit=6, resident_id=res["id"])]
                 if mind.is_echo(pr["say"], own):
                     pr["say"] = ""  # a 2B model stuck in a loop: stay quiet rather than repeat
+                attempt = self._intent(pr["action"], new_z)
+                times = self._times_done(res["id"], attempt) if attempt else 0
                 act_type, act_detail, mood = self._apply_action(
                     res, new_z, pr["action"], pr["say"],
                     zones_map, items, residents_by_zone, day, tick,
@@ -838,6 +901,8 @@ class GardenEngine(SocialMixin):
                 }
                 self.db.add_event(ev)
                 step_events.append(ev)
+                self.db.set_kv(f"needs:{res['id']}", world_rules.update_needs(
+                    self.needs_for(res["id"]), act_type, times, old_z != new_z))
                 self._advance_project(res, act_type, day, tick)
                 self._record_outcome(res, new_z, pr["action"], act_type, zones_map, tick)
                 if act_type == "pick_up":
@@ -1099,7 +1164,7 @@ class GardenEngine(SocialMixin):
             "runner_stats": dict(self.runner.stats),
             "last_tick_stats": dict(self.last_tick_stats),
             "zones": self.db.list_zones(),
-            "residents": self.db.list_residents(),
+            "residents": [{**r, "needs": self.needs_for(r["id"])} for r in self.db.list_residents()],
             "items": self.db.list_items(),
             "notices": self.db.list_notices(limit=10),
             "chronicles": self.db.list_chronicles(limit=7),

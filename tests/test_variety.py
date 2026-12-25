@@ -2,6 +2,7 @@ import unittest
 
 from helpers import make_engine
 import agent_mind as mind
+import world_rules
 
 
 def resident(eng, rid="shizhou"):
@@ -35,6 +36,52 @@ class RecallTests(unittest.TestCase):
         self.assertTrue(eng._remember("shuyu", 1, "I counted nine koi under the bridge today.", "reflection"))
         self.assertFalse(eng._remember("shuyu", 2, "Today under the bridge I counted nine koi.", "reflection"))
         self.assertTrue(eng._remember("shuyu", 2, "Chamian brewed a strange tangerine tea.", "reflection"))
+
+
+class WorldTests(unittest.TestCase):
+    def act(self, eng, action, zone, rid="shizhou", tick=1):
+        zones = {z["id"]: z for z in eng.db.list_zones()}
+        res = resident(eng, rid)
+        got = eng._apply_action(res, zone, action, "", zones, eng.db.list_items(), {}, 1, tick)
+        eng.db.add_event({"tick": tick, "sim_day": 1, "sim_time": "06:00", "weather": "clear", "zone_id": zone,
+                          "resident_id": rid, "resident_name": rid, "action_type": got[0], "action_detail": got[1]})
+        return got
+
+    def test_raking_perfect_sand_again_is_futile_until_it_is_ruined(self):
+        eng = make_engine()
+        self.assertEqual(self.act(eng, "rake_sand", "sand_court")[0], "rake_sand")
+        kind, detail, _ = self.act(eng, "rake_sand", "sand_court")
+        self.assertEqual(kind, "futile_rake_sand")
+        self.assertIn("already perfect", detail)
+        self.assertIn("already perfect", eng.db.get_kv("outcome:shizhou")["en"])
+        eng._apply_rain_to_sand()
+        self.assertEqual(self.act(eng, "rake_sand", "sand_court")[0], "rake_sand")
+
+    def test_cat_walks_off_when_pestered(self):
+        eng = make_engine()
+        kinds = [self.act(eng, "pet_cat", "rain_veranda")[0] for _ in range(3)]
+        self.assertEqual(kinds, ["pet_cat", "pet_cat", "futile_pet_cat"])
+        self.assertNotEqual(eng.db.get_kv("cat_zone"), "rain_veranda")
+
+    def test_free_actions_wear_out(self):
+        eng = make_engine()
+        kinds = [self.act(eng, "admire the stones", "sand_court")[0] for _ in range(3)]
+        self.assertEqual(kinds, ["observe", "observe", "futile_observe:admire stones"])
+
+    def test_needs_change_the_menu(self):
+        import random
+        menu = [("brew_tea", ""), ("drink_tea", ""), ("chat", "")]
+        ids = lambda needs, state, recent: {a[0] for a in world_rules.offer(menu, needs, state, recent, random.Random(0))}
+        calm = {"thirst": 0.1, "boredom": 0.0}
+        self.assertEqual(ids(calm, {}, {"brew_tea"}), {"brew_tea", "chat"})
+        bored = {"thirst": 0.9, "boredom": 0.9}
+        self.assertEqual(ids(bored, {}, {"brew_tea", "observe:chat"}), {"drink_tea"})
+        self.assertEqual(ids(bored, {"tea_pot": "cold"}, {"brew_tea"}), {"brew_tea", "chat"})  # real work stays
+
+    def test_thirst_rises_and_drinking_clears_it(self):
+        n = world_rules.update_needs({"thirst": 0.68, "boredom": 0.0}, "observe", 0, False)
+        self.assertTrue(world_rules.hints(n, "koi_pond", "book_hut", False))
+        self.assertEqual(world_rules.update_needs(n, "drink_tea", 0, False)["thirst"], 0.0)
 
 
 if __name__ == "__main__":

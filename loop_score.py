@@ -27,17 +27,23 @@ def topic_words(text: str) -> set[str]:
     return {stem(w) for w in tokens(text)}
 
 
+def _attempt(ev: dict) -> str:
+    """What the resident tried; the world's "— nothing happened" reply is not their words."""
+    return (ev.get("action_detail") or "").split(" — ")[0]
+
+
 def action_key(ev: dict) -> str:
-    kind = ev.get("action_type") or "observe"
+    kind = (ev.get("action_type") or "observe").removeprefix("futile_")  # trying again is still repeating
     if kind != "observe":
         return kind
     # free-form actions all land in "observe": tell them apart by their first words
-    words = re.findall(r"[a-z]+|[\u4e00-\u9fff]{1,4}", (ev.get("action_detail") or "").lower().replace("_", " "))
+    words = re.findall(r"[a-z]+|[\u4e00-\u9fff]{1,4}", _attempt(ev).lower().replace("_", " "))
+    words = [w for w in words if w not in ("a", "an", "the", "at", "to", "my", "some")]
     return "observe:" + " ".join(words[:2])
 
 
 def _words(ev: dict) -> set[str]:
-    return topic_words(" ".join(ev.get(k) or "" for k in ("thought", "say", "action_detail")))
+    return topic_words(" ".join([ev.get("thought") or "", ev.get("say") or "", _attempt(ev)]))
 
 
 def turn_score(turn: dict, previous: list[dict]) -> dict:
