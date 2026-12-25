@@ -75,7 +75,28 @@ Principle: change the model's input and let code decide; "don't repeat" is weak 
 - [ ] L6 Optional: best-of-N for looping residents; sampling tweaks (verify `mlx-vlm` batch support first)
 
 ### Baseline / result
-See the table in the S4 log entry below. Re-measure after any change to prompts or world rules.
+Real model (GGUF Q6_K, CPU), seed 7, 60 ticks = 360 turns, **one run each** (`docs/loop-baseline.json`, `loop-after.json`):
+
+| metric | before | after |
+|---|---|---|
+| loop_score | 0.467 | 0.352 |
+| turns looping (>=0.6) | 25.1% | 6.1% |
+| place / action / topic | 0.780 / 0.215 / 0.493 | 0.510 / 0.115 / 0.460 |
+| move_rate | 0.089 | 0.286 |
+| same action as previous turn | 21.8% | 15.3% |
+| futile turns (world says no) | 0% | 23.1% |
+| action_validity_rate | 0.511 | 0.267 |
+| successful drink_tea | 2 | 2 |
+
+Most of the gain is place and action; **the words barely changed** (topic -0.03, ninth-koi mentions 25 -> 29).
+Re-measure after any change to prompts or world rules.
+
+### Open findings (next candidates, not done)
+- [ ] Topic loops: persona text itself repeats the obsession every tick -> L3 (hide looped topic) or vary persona lines
+- [ ] Thirst is weak: hint + menu change, but residents rarely drink; say "the pot is cold, brew first" at the pavilion?
+- [ ] 2B often writes `ACTION: walk_to_<zone>` with `MOVE: stay` (seen before this change too) -> let code move them
+- [ ] 23% futile turns: check on the M4 whether this reads as lively or as constant refusal; tune `world_rules.habituate`
+- [ ] A second seed to size run-to-run noise
 
 ## Session log
 - S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verified with mock backend,
