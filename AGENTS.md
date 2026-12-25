@@ -38,6 +38,8 @@ Added since the MVP:
 ```
 runner_backends.py — mlx | mock | openai backend factory (import MLX only via create_runner)
 agent_mind.py      — retrieval, gossip, micro-events, projects, rituals (pure Python)
+loop_score.py      — "is this resident stuck?" metric, used by the engine and eval_emergence.py
+world_rules.py     — habituation (repeats stop working) + thirst/boredom → offered action menu
 engine_social.py   — SocialMixin: dialogue, whisper, studio/visitors, gallery votes, periodic vision
 garden_api.py      — newer endpoints incl. SSE; garden_command.py / garden_export.py helpers
 snapshot.py        — Pillow zone renderer for self-vision
@@ -75,6 +77,11 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 
 5. **Action ids contain `_`**, which regex `\b` treats as part of the word. Always match through `action_is()` (it normalises `_`), and add any new action id offered in the prompt to `tests/test_loop.py`.
 6. **Keep the observe→act→feedback loop closed**: the prompt carries the resident's own last action/line and why a failed action failed (`agent_mind.recap`, `outcome:<id>` in kv).
+
+7. **Never tell a 2B model "don't repeat" when code can decide.** Repeats become `futile_<kind>` events; the
+   world's reply goes to `outcome:<id>` only, never into `last_action` (neighbours would parrot it).
+   New offered actions need an entry in `world_rules.offered_key` if they are not free-form `observe` actions.
+8. **Measure before and after** prompt/world changes: `eval_emergence.py --seed 7 --db run.sqlite3` (see todo.md S4).
 
 ### C. Database Backwards Compatibility (`garden_db.py`)
 - The live SQLite DB at `data/garden.sqlite3` runs in `WAL` mode under `self._lock` (`threading.RLock()`).

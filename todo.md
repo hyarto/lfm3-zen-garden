@@ -61,23 +61,21 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [ ] Art is procedural canvas layering, not the ukiyo-e / isometric redraw in R1.1; no sitting poses or soft shadows
 - [ ] Distinct per-resident TTS voices (only mood → emotion today)
 
-## Proposal: less loop-prone agents (S3, discussion only — NOT implemented, await owner go-ahead)
+## Less loop-prone agents (S3 proposal → S4 implementation)
 
-Causes seen in code (probed with the real `agent_mind` functions, **not** with the real model):
-- `is_echo` only compares SAY with the speaker's own recent SAY; a paraphrase scored 0.12 (threshold 0.8).
-- `_check_repetition` reads SAY only, exact trigrams, garden-wide: 6 same-topic lines scored 0.00; action loops are invisible.
-- `last_thought` is part of the memory retrieval query, so a thought pulls back memories that feed the same thought.
-- One project per resident; `new_project` returns the same one again after 3 days. Persona/quirk/project are in every tick.
-- A repeated successful action (rake, feed) succeeds every time: no habituation in the world.
-- To check on device: recap quoting own last line and the fixed action order may anchor a 2B model.
+Causes found in S3: echo guard only compared near-identical own lines; repetition check read SAY only;
+`last_thought` fed memory retrieval; one project per resident; a repeated action always succeeded again.
+Principle: change the model's input and let code decide; "don't repeat" is weak on 2B.
 
-Order of work (principle: change the model's input and let code decide; "don't repeat" is weak on 2B):
-- [ ] L1 Per-resident loop score (zone + action_type + topic tokens of thought/say/action); add to `eval_emergence.py`; record a baseline
-- [ ] L2 Cut self-reinforcement: no `last_thought` in the query while looping, cooldown for just-used memories, dedupe reflections
-- [ ] L3 Graded intervention: hide looped topic from context -> withdraw looped action -> code forces a move / targeted micro-event
-- [ ] L4 World habituation (repeat gives a different result) and simple needs that change the offered actions
-- [ ] L5 Several projects per resident; show quirk only sometimes; shuffle action order
-- [ ] L6 Optional: best-of-N for looping residents only; sampling tweaks (verify `mlx-vlm` batch support first)
+- [x] L1 Loop score per resident (`loop_score.py`: zone + action + topic words), in `eval_emergence.py`
+- [x] L2 Looping → no own thought/words in the recall query; 4-tick memory cooldown; similar reflections/chats stored once
+- [ ] L3 Graded intervention: hide looped topic from context → withdraw looped action → force a move (NOT requested yet)
+- [x] L4 World habituation + thirst/boredom change the offered actions (`world_rules.py`)
+- [x] L5 Three rotating projects per resident; quirk in 20% of prompts; action menu shuffled
+- [ ] L6 Optional: best-of-N for looping residents; sampling tweaks (verify `mlx-vlm` batch support first)
+
+### Baseline / result
+See the table in the S4 log entry below. Re-measure after any change to prompts or world rules.
 
 ## Session log
 - S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verified with mock backend,
@@ -90,3 +88,11 @@ Order of work (principle: change the model's input and let code decide; "don't r
     morning / dusk / rain night / winter mist / autumn, ambient mode, 390px phone, no console errors.
 - [ ] [M4] Check the real model uses the failure feedback (MOVE before acting); watch prompt length (~500 tokens now)
 - S3: analysed why agents fall into loops and wrote the proposal above. No code changed. 27/27 tests pass (Linux, mock).
+- S4: implemented L1, L2, L4, L5 (one commit each, pushed). One commit (L5) was pushed with a syntax error
+  and fixed in the next one: **gate `git push` on the test exit code** (`tests && commit && push`, never `;`).
+  Measuring without a Mac: official `LiquidAI/LFM3-VL-2B-GGUF` (Q6_K) on llama.cpp CPU, ~26 s/tick on 4 cores:
+  `llama-server -m LFM3-VL-2B-Q6_K.gguf --port 8000 -c 8192 -np 4 --jinja --reasoning off --cache-ram 0`
+  then `ZEN_BACKEND=openai ZEN_REMOTE_TIMEOUT=600 python eval_emergence.py --ticks 60 --backend openai --seed 7 --db run.sqlite3`
+  (without `--cache-ram 0` the server grows past 3.5 GB and swaps). Rescore a saved run: `--score run.sqlite3`.
+  GGUF/CPU is not the MLX 6-bit path, so absolute numbers will differ on the M4.
+
