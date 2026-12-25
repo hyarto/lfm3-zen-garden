@@ -104,6 +104,21 @@ The `mock` backend checks plumbing, not model quality: its emergence metrics are
 Auto-start on macOS: see `deploy/com.zengarden.plist`. Like the original API, these endpoints have no
 authentication — keep the server on a trusted LAN.
 
+## Wave 2
+| Feature | How to use it |
+|---|---|
+| Illustrated Chronicle | Each Daily Chronicle is painted by Qwen-Image (background thread), shown in the 日报 card and zine, then pinned to the Gallery Easel next morning for LFM3-VL to critique |
+| Mysteries | Start on their own from day 2, or from 探索 → 花园谜案; solved ones become Garden Legends |
+| Crafting & ecology | Lasting rain grows moss and lotus, wind piles leaves; pine-needle tea, a new wind chime, Moqian's Book of Garden Rumors |
+| Cluster Sync | 探索 → 集群气象站 (off by default): load/temperature → weather, every +500 feed pictures → a postcard |
+
+| Variable | Default | Description |
+|---|---|---|
+| `QWEN_IMG_URL` | `http://192.168.124.16:18080/v1/images/generations` | chronicle illustrator; **on by default**, `off` disables |
+| `CLUSTER_URL` | `http://192.168.124.16:18099/api/cluster` | telemetry polled every 60 s while Cluster Sync is on |
+
+New endpoints: `POST /api/gardener/mystery {"key": ""}` · `POST /api/control/cluster {"enabled": true}`
+
 ## Roadmap & Ideas
 See **[ROADMAP.md](./ROADMAP.md)** for our curated design backlog across UI/Art direction, Agent Architecture & Long-Horizon Emergence, Multimodal Vision Loops, Ambient Soundscapes, and Platform Engineering!
 

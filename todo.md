@@ -69,7 +69,7 @@ Principle: change the model's input and let code decide; "don't repeat" is weak 
 
 - [x] L1 Loop score per resident (`loop_score.py`: zone + action + topic words), in `eval_emergence.py`
 - [x] L2 Looping → no own thought/words in the recall query; 4-tick memory cooldown; similar reflections/chats stored once
-- [ ] L3 Graded intervention: hide looped topic from context → withdraw looped action → force a move (NOT requested yet)
+- [x] L3 Graded intervention: hide looped topic from context → withdraw looped action → force a move (W2-2)
 - [x] L4 World habituation + thirst/boredom change the offered actions (`world_rules.py`)
 - [x] L5 Three rotating projects per resident; quirk in 20% of prompts; action menu shuffled
 - [ ] L6 Optional: best-of-N for looping residents; sampling tweaks (verify `mlx-vlm` batch support first)
@@ -92,10 +92,10 @@ Most of the gain is place and action; **the words barely changed** (topic -0.03,
 Re-measure after any change to prompts or world rules.
 
 ### Open findings (next candidates, not done)
-- [ ] Topic loops: persona text itself repeats the obsession every tick -> L3 (hide looped topic) or vary persona lines
-- [ ] Thirst is weak: hint + menu change, but residents rarely drink; say "the pot is cold, brew first" at the pavilion?
-- [ ] 2B often writes `ACTION: walk_to_<zone>` with `MOVE: stay` (seen before this change too) -> let code move them
-- [ ] 23% futile turns: check on the M4 whether this reads as lively or as constant refusal; tune `world_rules.habituate`
+- [x] Topic loops: persona text itself repeats the obsession every tick -> L3 (hide looped topic) or vary persona lines
+- [x] Thirst is weak: hint + menu change, but residents rarely drink; say "the pot is cold, brew first" at the pavilion?
+- [x] 2B often writes `ACTION: walk_to_<zone>` with `MOVE: stay` (seen before this change too) -> let code move them
+- [x] (16% now; still check how it reads on the M4) 23% futile turns: check on the M4 whether this reads as lively or as constant refusal; tune `world_rules.habituate`
 - [ ] A second seed to size run-to-run noise
 
 ## Session log
@@ -116,13 +116,40 @@ Re-measure after any change to prompts or world rules.
   then `ZEN_BACKEND=openai ZEN_REMOTE_TIMEOUT=600 python eval_emergence.py --ticks 60 --backend openai --seed 7 --db run.sqlite3`
   (without `--cache-ram 0` the server grows past 3.5 GB and swaps). Rescore a saved run: `--score run.sqlite3`.
   GGUF/CPU is not the MLX 6-bit path, so absolute numbers will differ on the M4.
+- S5: Wave 2 (W2-1…W2-7), one commit per item, pushed. Linux box: unit/API tests with local fake LAN servers,
+  headless Chromium screenshots, real LFM3-VL GGUF for the eval and the chronicle-critique prompt.
+  One red commit slipped through again because `unittest | tail && push` takes tail's exit code: use `set -o pipefail`.
 
 
 ## Wave 2 — Self-Referential Art, Mysteries, Ecology & Cluster Barometer (Track 6)
-- [ ] W2-1 Strip echoed speaker prefixes (<Name>: ...) in conversation micro-loop replies (ngine_social.py) + fallback move when ACTION names a target zone with MOVE: stay (garden_engine.py)
-- [ ] W2-2 L3 graded topic-loop intervention + multi-facet rotating persona lines + tune thirst/habituation & re-run val_emergence.py
-- [ ] W2-3 Self-referential Chronicle Illustrator: async call to QWEN_IMG_URL (http://192.168.124.16:18080/v1/images/generations) after chronicle creation → save PNG, show in Chronicle card & Zine, pin to Gallery Easel for next-day LFM3-VL Vision critique (mockable in tests!)
-- [ ] W2-4 Multi-day 3-clue Emergent Mysteries (e.g. Missing Tea Ladle / Midnight Bell / Mochi's Half-Map / Ninth Koi Scale) + Gardener trigger button + resolution into Garden Legends
-- [ ] W2-5 Simple Crafting (pine-needle tea, new wind chime, Moqian's *Book of Garden Rumors* bound from real notices) + Living Ecology (rain-grown moss, blooming lotus, leaf piles)
-- [ ] W2-6 Homelab Cluster Barometer (optional toggle polling CLUSTER_URL=http://192.168.124.16:18099/api/cluster → weather/thunder/firefly metaphors + auto-postcard milestone deliveries)
-- [ ] W2-7 Painterly character life in scene.js: seated postures, raking/tea-pouring micro-animations, soft sun/moon directional shadows
+- [x] W2-1 Strip echoed speaker prefixes; walk when ACTION names a zone and MOVE is stay
+- [x] W2-2 L3 graded intervention (`intervention.py`), rotating persona facets, thirst hints, one encore before futile; re-measured
+- [x] W2-3 Chronicle Illustrator (`illustrator.py`): QWEN_IMG_URL → PNG → card + zine → easel next morning → vision critique
+- [x] W2-4 3-clue mysteries (`mysteries.py`), gardener button, Garden Legends
+- [x] W2-5 Crafting + ecology (`ecology.py`)
+- [x] W2-6 Cluster Sync barometer (`cluster.py`, off by default) + postcard per 500 feed pictures
+- [x] W2-7 scene.js: seated postures, action animations, sun/moon shadows, moss/lotus/leaves, clue sparkle
+
+### W2 measurement
+Same setup as S4 (GGUF Q6_K on CPU, seed 7, 60 ticks, **one run each**), code at W2-2. `docs/loop-wave2.json`.
+Mysteries/ecology (W2-4/5) add context lines and menu entries and are **not** included in these numbers.
+
+| metric | S4 after | W2-2 |
+|---|---|---|
+| loop_score | 0.352 | 0.325 |
+| turns looping | 6.1% | 3.5% |
+| place / action / topic | 0.510 / 0.115 / 0.460 | 0.565 / 0.084 / 0.386 |
+| move_rate | 0.286 | 0.197 |
+| futile turns | 23.1% | 16.1% |
+| action_validity_rate | 0.267 | 0.347 |
+| unique_line_ratio | 0.893 | 0.972 |
+| successful drink_tea | 2 | 16 |
+
+### Next: verify on the M4 / LAN (none of this has run there)
+- [ ] [M4] Back up `data/garden.sqlite3`, `git pull`, tests, `./start_garden.sh` (migrates `chronicles.image_path`, adds `legends`)
+- [ ] [M4] `.16:18080` Qwen-Image: real response matches `data[0].b64_json`; ~26 s; picture looks right
+- [ ] [M4] `.16:18099/api/cluster`: **schema unknown**, parser guesses key names (`cluster.py` `_KEYS`). Turn Cluster Sync on and check 探索 → 集群气象站
+- [ ] [M4] Prompt length with mystery + craft lines (target ~350–650 tokens)
+- [ ] [M4] Does the model ever pick craft_* / bind_book by itself? (brew/repair with parts at hand also crafts)
+- [ ] [M4] Chronicle critique on MLX 6-bit (checked on GGUF: comments start "They drew me…", but stay shallow and similar)
+- [ ] Place loop and move_rate got slightly worse; size the noise with a second seed before tuning

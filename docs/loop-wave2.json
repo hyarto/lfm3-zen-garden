@@ -1,0 +1,58 @@
+{
+  "turns": 360,
+  "vocabulary_diversity": 0.307,
+  "unique_line_ratio": 0.972,
+  "silence_ratio": 0.378,
+  "zone_mobility_entropy": 0.873,
+  "move_rate": 0.197,
+  "social_interaction_density": 0.083,
+  "action_validity_rate": 0.347,
+  "futile_ratio": 0.161,
+  "memories": 65,
+  "gossip_memories": 18,
+  "loop": {
+    "loop_score": 0.325,
+    "loop_place": 0.565,
+    "loop_action": 0.084,
+    "loop_topic": 0.386,
+    "looping_turn_ratio": 0.035,
+    "residents": {
+      "chamian": {
+        "score": 0.317,
+        "place": 0.565,
+        "action": 0.056,
+        "topic": 0.391
+      },
+      "fengling": {
+        "score": 0.348,
+        "place": 0.637,
+        "action": 0.047,
+        "topic": 0.431
+      },
+      "moqian": {
+        "score": 0.315,
+        "place": 0.561,
+        "action": 0.099,
+        "topic": 0.351
+      },
+      "shizhou": {
+        "score": 0.334,
+        "place": 0.503,
+        "action": 0.136,
+        "topic": 0.403
+      },
+      "shuyu": {
+        "score": 0.354,
+        "place": 0.62,
+        "action": 0.104,
+        "topic": 0.406
+      },
+      "xingchi": {
+        "score": 0.281,
+        "place": 0.503,
+        "action": 0.059,
+        "topic": 0.336
+      }
+    }
+  }
+}

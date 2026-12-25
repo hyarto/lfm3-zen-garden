@@ -43,6 +43,12 @@ world_rules.py     — habituation (repeats stop working) + thirst/boredom → o
 engine_social.py   — SocialMixin: dialogue, whisper, studio/visitors, gallery votes, periodic vision
 garden_api.py      — newer endpoints incl. SSE; garden_command.py / garden_export.py helpers
 snapshot.py        — Pillow zone renderer for self-vision
+intervention.py    — L3: hide looped topics / withdraw actions / force a move; rotating persona facets
+illustrator.py     — chronicle → Qwen-Image (background thread) → Gallery Easel
+mysteries.py       — MysteryMixin: 3-clue mysteries → `legends` table
+ecology.py         — EcologyMixin: moss / lotus / leaves + crafting recipes
+cluster.py, feed.py — optional Cluster Sync barometer; .16 Feed postcards
+tests/fakes.py     — local HTTP stand-ins for the LAN services
 static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
 static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
 eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
@@ -104,6 +110,9 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 - If either LAN node is offline, return a clean HTTP `502` on that specific endpoint and NEVER block or crash the core garden simulation.
 
 ---
+
+Gate commits on the real test exit code: `set -o pipefail` if you pipe the test output
+(`unittest | tail && git push` pushes a red build).
 
 ## 4. Implementation & Verification Checklist
 

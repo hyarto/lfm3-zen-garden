@@ -98,6 +98,8 @@ We specifically chose **`LFM3-VL-2B`** (a native vision-language model) instead 
 
 ## Track 6: Wave 2 — Self-Referential Art, Mysteries, Living Ecology & Cluster Pulse ✨
 
+> **Status:** items 1–5 are implemented and tested off-device; LAN services and the M4 are unverified (see todo.md).
+
 Wave 1 built a rock-solid engine (43 passing tests, painterly canvas, SSE, audio, and anti-loop psychology that cut looping from 25.1% → 6.1%). Wave 2 turns the garden into a living, self-referential, homelab-connected story world:
 
 1. **Self-Referential Illustrated Chronicle Loop (.16:18080 Qwen-Image → LFM3-VL Critique)** 🎨
