@@ -40,6 +40,8 @@ BOOK_NOTICES = 3
 
 def craft_intent(action: str) -> str:
     text = (action or "").replace("_", " ").lower()
+    if re.match(r"\s*(?:pin note|贴纸条|start ritual|发起仪式)", text):  # what a note says is not a deed
+        return ""
     return next((k for k, p in _PATTERNS.items() if re.search(p, text)), "")
 
 
