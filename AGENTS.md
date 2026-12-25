@@ -33,6 +33,23 @@ start_garden.sh   — Clean background launcher (writes server.pid and server.lo
 
 ---
 
+Added since the MVP:
+
+```
+runner_backends.py — mlx | mock | openai backend factory (import MLX only via create_runner)
+agent_mind.py      — retrieval, gossip, micro-events, projects, rituals (pure Python)
+engine_social.py   — SocialMixin: dialogue, whisper, studio/visitors, gallery votes, periodic vision
+garden_api.py      — newer endpoints incl. SSE; garden_command.py / garden_export.py helpers
+snapshot.py        — Pillow zone renderer for self-vision
+static/fx.js, audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
+eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
+```
+
+Off-device (Linux/CI): `python -m unittest discover -s tests`, then `ZEN_BACKEND=mock ./start_garden.sh`.
+Bump `engine.version` after any visible state change so SSE clients refresh.
+
+---
+
 ## 3. Hard Technical Invariants & Pitfalls (MUST FOLLOW)
 
 ### A. `mlx-vlm` + `LFM3-VL-2B` Gotchas
@@ -86,6 +103,9 @@ cd /Users/reolink/zen-garden
 
 # 1. Syntax & import check (ARM64 venv)
 .venv/bin/python -m py_compile model_runner.py garden_db.py garden_engine.py garden_server.py
+
+# 1b. Unit + API tests (mock backend, temp DBs)
+.venv/bin/python -m unittest discover -s tests
 
 # 2. If you touched DB/parser/engine logic, test against a temp DB first (never pollute live data!)
 .venv/bin/python -c '

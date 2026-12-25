@@ -46,9 +46,21 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [x] V2 Garden snapshot "looking around" (R3.1)
 - [x] V3 Sky mirror from optional webcam URL (R3.3)
 
-## Blocked / needs the M4
+## Next: verify on the M4 (nothing below has been run against the real model)
+- [ ] [M4] `git pull`, back up `data/garden.sqlite3`, run tests, `./start_garden.sh`, check `server.log`
+- [ ] [M4] Per-tick wall time and peak memory with the dialogue micro-loop (`ZEN_DIALOGUE_TURNS`)
+- [ ] [M4] Prompt length with the added context lines (target ~350–650 tokens)
+- [ ] [M4] `ZEN_THINKING=1`: confirm `</think>` appears in output, else it silently falls back
+- [ ] [M4] Does LFM3-VL emit `start_ritual:` / `archive` often enough? Tune hints
+- [ ] [M4] Run `eval_emergence.py` for a real baseline, then tune micro-event threshold (0.3)
+- [ ] [M4] TTS radio mode and postcard drop against the LAN nodes
+
+## Open / partial
 - [ ] [M4] Video clip drops (R3.2) — confirm `mlx-vlm` video API for LFM3-VL
 - [ ] [M4] Prefix caching / APC (R5.1) — needs real timing on device
+- [ ] Art is procedural canvas layering, not the ukiyo-e / isometric redraw in R1.1; no sitting poses or soft shadows
+- [ ] Distinct per-resident TTS voices (only mood → emotion today)
 
 ## Session log
-- S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verify with mock backend.
+- S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verified with mock backend,
+  unit/API tests and headless Chromium. Implemented F1–F5, E1–E8, A1–A6, U1–U9, V1–V3 (first versions).

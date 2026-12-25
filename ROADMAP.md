@@ -2,6 +2,9 @@
 
 This document captures the design ideas, experiments, and engineering upgrades we are most excited to explore next. The MVP proves that **`LFM3-VL-2B-MLX-6bit`** can run a 6-resident multimodal world in real time on a fanless M4 (~240 tok/s batched, <2 GB RAM). Now the fun part begins: turning a charming prototype into an unforgettable, endlessly watchable digital terrarium.
 
+> **Status:** most items have a first implementation — see [todo.md](./todo.md) for what is done,
+> what still needs real-device verification, and what is open.
+
 Feel free to pick any track, remix ideas, or propose wilder ones!
 
 ---

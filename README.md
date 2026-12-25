@@ -74,6 +74,36 @@ snapshot_download("LiquidAI/LFM3-VL-2B-MLX-6bit", local_dir="./models/LFM3-VL-2B
 
 ---
 
+## Develop without Apple Silicon
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m unittest discover -s tests          # no MLX, no weights, temp DBs only
+ZEN_BACKEND=mock ./start_garden.sh                      # full server + UI with a scripted fake model
+.venv/bin/python eval_emergence.py --ticks 100 --backend mock
+```
+
+The `mock` backend checks plumbing, not model quality: its emergence metrics are meaningless.
+
+### More environment variables
+| Variable | Default | Description |
+|---|---|---|
+| `ZEN_BACKEND` | `mlx` | `mlx`, `mock`, or `openai` |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `ZEN_REMOTE_MODEL` | local | used by the `openai` backend |
+| `ZEN_THINKING` | `0` | `1` = thinking mode for first-sight vision and the chronicle (verify on device) |
+| `ZEN_DIALOGUE_TURNS` | `2` | reply turns per conversation; `0` disables |
+| `ZEN_SNAPSHOT_EVERY` | `0` | every N ticks a resident looks at a rendered picture of its zone |
+| `SKY_CAM_URL` / `ZEN_SKY_EVERY` | off / `18` | optional webcam still for the Sky Mirror |
+| `ZEN_PORT` | `18300` | port used by `start_garden.sh` |
+
+### Newer endpoints
+`GET /api/stream` (SSE) · `POST /api/gardener/whisper` · `POST /api/gardener/command` ·
+`POST /api/residents` · `DELETE /api/residents/{id}` (guests only) ·
+`GET /api/history/range|tick/{tick}|highlights` · `GET /api/export/day/{day}?fmt=md|html`
+
+Auto-start on macOS: see `deploy/com.zengarden.plist`. Like the original API, these endpoints have no
+authentication — keep the server on a trusted LAN.
+
 ## Roadmap & Ideas
 See **[ROADMAP.md](./ROADMAP.md)** for our curated design backlog across UI/Art direction, Agent Architecture & Long-Horizon Emergence, Multimodal Vision Loops, Ambient Soundscapes, and Platform Engineering!
 
