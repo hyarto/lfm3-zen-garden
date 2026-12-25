@@ -14,8 +14,10 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from garden_api import build_router
 from garden_db import GardenDB
 from garden_engine import GardenEngine, SPEED_INTERVALS, WEATHERS
 from runner_backends import create_runner
@@ -36,6 +38,7 @@ runner = create_runner(MODEL_PATH)
 engine = GardenEngine(db, runner, tts_url=TTS15_URL)
 
 app = FastAPI(title="LFM3-VL-2B Zen Garden")
+app.include_router(build_router(engine, db))
 
 
 @app.on_event("startup")
@@ -55,6 +58,9 @@ def index():
         return HTMLResponse("<h1>Zen Garden UI missing</h1>", status_code=404)
     with open(p, "r", encoding="utf-8") as f:
         return HTMLResponse(f.read())
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/health")

@@ -13,7 +13,7 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [x] F5 Manual chronicle must not add duplicate resident memories
 
 ## P1 — Engine / agents (Track 2)
-- [ ] E1 Eval harness `eval_emergence.py` (R5.4)
+- [x] E1 Eval harness `eval_emergence.py` (R5.4)
 - [x] E2 Anti-repetition guard + environmental micro-events (R2.5)
 - [x] E3 Episodic memory retrieval: recency + salience + relevance (R2.2)
 - [x] E4 Gossip propagation (R2.2)
@@ -23,12 +23,12 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 - [x] E8 Resident studio: custom residents & travelling visitors (R2.6)
 
 ## P1 — Platform / API (Track 5, 1, 4)
-- [ ] A1 SSE push `GET /api/stream` with polling fallback (R1.2)
-- [ ] A2 Whisper / gift to one resident (R1.3)
-- [ ] A3 Natural-language `POST /api/gardener/command` (R4.3)
-- [ ] A4 Markdown / HTML zine export (R5.3)
-- [ ] A5 launchd plist + portable `start_garden.sh` (R5.3)
-- [ ] A6 History API for time travel (R1.3)
+- [x] A1 SSE push `GET /api/stream` with polling fallback (R1.2)
+- [x] A2 Whisper / gift to one resident (R1.3)
+- [x] A3 Natural-language `POST /api/gardener/command` (R4.3)
+- [x] A4 Markdown / HTML zine export (R5.3)
+- [x] A5 launchd plist + portable `start_garden.sh` (R5.3)
+- [x] A6 History API for time travel (R1.3)
 
 ## P2 — Frontend (Track 1, 4)
 - [ ] U1 SSE client
