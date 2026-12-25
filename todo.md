@@ -64,3 +64,9 @@ Legend: `[ ]` open · `[x]` done & tested off-device · `[M4]` needs real Apple 
 ## Session log
 - S1: cloned, read docs, created this board. Dev box is Linux x86 (no MLX) → verified with mock backend,
   unit/API tests and headless Chromium. Implemented F1–F5, E1–E8, A1–A6, U1–U9, V1–V3 (first versions).
+- S2: task "stronger visuals + improve the agentic loop".
+  - Step 1 (done): agentic loop. **Fixed: every offered action id (`rake_sand`, `feed_koi`, …) was a no-op**
+    (regex `\b` vs `_`). Added own-last-turn recap + failure feedback, self-echo guard, relationships as
+    names+words, conversation transcript + memories, duplicate-note guard, daytime episodic memories.
+  - Step 2 (next): replace flat canvas with a layered painterly renderer (`static/scene.js`).
+- [ ] [M4] Check the real model uses the failure feedback (MOVE before acting); watch prompt length (~500 tokens now)

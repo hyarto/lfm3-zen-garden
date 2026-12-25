@@ -217,7 +217,8 @@ ACTION_PATTERNS = {
 
 
 def action_is(kind: str, text: str) -> bool:
-    return re.search(ACTION_PATTERNS[kind], text, re.I) is not None
+    # "_" is a regex word char: without this, the ids we offer in the prompt (rake_sand, ...) never match
+    return re.search(ACTION_PATTERNS[kind], text.replace("_", " "), re.I) is not None
 
 
 def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
@@ -483,7 +484,14 @@ class GardenEngine(SocialMixin):
         cat_here = cat_zone == res["zone_id"]
         notice_str = "; ".join(f"[{n['author']}] {n['content']}" for n in notices[:3]) or "empty"
         mem_str = " | ".join(m["content"] for m in memories[:3]) or ("刚来到花园" if is_zh else "none yet")
-        rel_str = ", ".join(f"{rl['res_b']}({rl['affinity']:+.0f})" for rl in rels[:4]) or "neutral"
+        names = {r["id"]: r["name_zh" if is_zh else "name_en"] for r in residents}
+        known = [rl for rl in rels if rl["res_b"] in names]
+        # strongest feelings first (dislikes matter as much as friendships), neighbours before others
+        near = {r["id"] for r in others_here}
+        known.sort(key=lambda rl: (rl["res_b"] not in near, -abs(rl["affinity"])))
+        rel_str = ", ".join(
+            f"{names[rl['res_b']]}{'：' if is_zh else ' = '}{mind.feeling(rl['affinity'], is_zh)}" for rl in known[:4]
+        ) or ("暂无" if is_zh else "neutral")
         recent_chat = " | ".join(
             f"{e['resident_name']}: {e['say'] or e['action_detail']}"
             for e in recent_zone_events[:3]
@@ -599,6 +607,8 @@ class GardenEngine(SocialMixin):
                 self.db.update_zone_state("sand_court", st)
                 zones_map["sand_court"]["state"] = st
 
+        # "pick_up:brass chime" is about picking up, not about chimes: the verb wins
+        verb_first = re.match(r"\s*(pick[ _]?up|drop|捡起?|拿起|放下)", al)
         ritual = mind.RITUAL_RE.search(action_raw)
         if ritual:
             name = _clean_line(ritual.group(1))[:60]
@@ -611,12 +621,14 @@ class GardenEngine(SocialMixin):
         elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
             note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
-            if note_txt:
+            if note_txt and mind.is_echo(note_txt[:220], [n["content"] for n in self.db.list_notices(limit=6)]):
+                act_type, act_detail = "read_notes", "found that note already pinned"
+            elif note_txt:
                 self.db.add_notice(res["name_en"], note_txt, sim_day=day, tick=tick)
                 act_type = "pin_note"
                 act_detail = f"pinned note: {note_txt[:80]}"
                 mood = "amused"
-        elif action_is("rake", al):
+        elif not verb_first and action_is("rake", al):
             if target_zone == "sand_court":
                 st = dict(zones_map["sand_court"]["state"])
                 st["sand"] = random.choice(["pristine_ripples", "raked_spiral"])
@@ -625,7 +637,7 @@ class GardenEngine(SocialMixin):
                 zones_map["sand_court"]["state"] = st
                 act_type = "rake_sand"
                 mood = "proud"
-        elif action_is("brew", al):
+        elif not verb_first and action_is("brew", al):
             if target_zone == "tea_pavilion":
                 st = dict(zones_map["tea_pavilion"]["state"])
                 st["tea_pot"] = random.choice(["warm_oolong", "pine_needle_tea", "roasted_barley", "tangerine_tea"])
@@ -634,10 +646,10 @@ class GardenEngine(SocialMixin):
                 zones_map["tea_pavilion"]["state"] = st
                 act_type = "brew_tea"
                 mood = "warm"
-        elif action_is("drink", al):
+        elif not verb_first and action_is("drink", al):
             act_type = "drink_tea"
             mood = "cozy"
-        elif action_is("koi", al):
+        elif not verb_first and action_is("koi", al):
             if target_zone == "koi_pond":
                 st = dict(zones_map["koi_pond"]["state"])
                 if "feed" in al or "喂" in al:
@@ -648,7 +660,7 @@ class GardenEngine(SocialMixin):
                 else:
                     act_type = "count_koi"
                 mood = "curious"
-        elif action_is("chime", al):
+        elif not verb_first and action_is("chime", al):
             if target_zone == "bamboo_path":
                 st = dict(zones_map["bamboo_path"]["state"])
                 st["chime"] = "chiming"
@@ -656,7 +668,7 @@ class GardenEngine(SocialMixin):
                 zones_map["bamboo_path"]["state"] = st
                 act_type = "repair_chime"
                 mood = "pleased"
-        elif action_is("cat", al):
+        elif not verb_first and action_is("cat", al):
             act_type = "pet_cat"
             mood = "happy"
         elif action_is("pick_up", al):
@@ -748,6 +760,12 @@ class GardenEngine(SocialMixin):
                     day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
                 )
                 extra = self._extra_context(res, hh, tick, lang)
+                outcome = self.db.get_kv(f"outcome:{res['id']}")
+                if outcome and tick - outcome["tick"] > 1:
+                    outcome = None
+                done = mind.recap(res.get("last_action", ""), res.get("last_say", ""), outcome, lang == "zh")
+                if done:
+                    extra += done + "\n"
                 if extra:
                     prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
                         if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
@@ -790,6 +808,9 @@ class GardenEngine(SocialMixin):
                 pr = parsed_map[res["id"]]
                 old_z = res["zone_id"]
                 new_z = pr["target_zone"]
+                own = [e["say"] for e in self.db.list_events(limit=6, resident_id=res["id"])]
+                if mind.is_echo(pr["say"], own):
+                    pr["say"] = ""  # a 2B model stuck in a loop: stay quiet rather than repeat
                 act_type, act_detail, mood = self._apply_action(
                     res, new_z, pr["action"], pr["say"],
                     zones_map, items, residents_by_zone, day, tick,
@@ -821,6 +842,16 @@ class GardenEngine(SocialMixin):
                 self.db.add_event(ev)
                 step_events.append(ev)
                 self._advance_project(res, act_type, day, tick)
+                self._record_outcome(res, new_z, pr["action"], act_type, zones_map, tick)
+                if act_type == "pick_up":
+                    where = zones_map[new_z]["name_zh" if lang == "zh" else "name_en"]
+                    got = act_detail.removeprefix("picked up ")
+                    self.db.add_memory(res["id"], day, f"我在{where}捡起了{got}。" if lang == "zh" else
+                                       f"I picked up {got} at {where}.", kind="episode", salience=0.6)
+                if ev["vision_used"] and (pr["say"] or pr["thought"]):
+                    self.db.add_memory(res["id"], day, (("我看过园丁的画片：" if lang == "zh" else "I saw the Gardener's picture: ")
+                                        + (pr["say"] or pr["thought"]))[:200],
+                                       kind="episode", salience=0.8)
 
             self._spread_gossip(step_events, residents, day, lang)
             self._check_repetition(tick)
@@ -852,6 +883,23 @@ class GardenEngine(SocialMixin):
                 "stats": self.last_tick_stats,
                 "events": step_events,
             }
+
+    # action -> the only zone where it has an effect
+    _ACTION_HOME = (("rake", "sand_court"), ("brew", "tea_pavilion"), ("koi", "koi_pond"), ("chime", "bamboo_path"))
+
+    def _record_outcome(self, res: dict, zone_id: str, action: str, act_type: str, zones_map: dict, tick: int):
+        """Close the observe-act loop: tell the resident next tick when an action had no effect."""
+        if act_type != "observe":
+            return
+        for kind, home in self._ACTION_HOME:
+            if zone_id != home and action_is(kind, action):
+                z = zones_map[home]
+                self.db.set_kv(f"outcome:{res['id']}", {
+                    "tick": tick,
+                    "en": f"That did nothing: '{action[:40]}' only works at {home} ({z['name_en']}); MOVE there first",
+                    "zh": f"刚才没做成：“{action[:40]}”只能在{z['name_zh']}（{home}）做，先 MOVE 过去",
+                })
+                return
 
     def _think_or_fast(self, gen, fast_tokens: int) -> str:
         """High-salience moment: try thinking mode, fall back if the answer never arrived."""

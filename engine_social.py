@@ -8,6 +8,7 @@ import re
 import uuid
 import urllib.request
 
+import agent_mind as mind
 from snapshot import render_zone
 
 GALLERY_ZONE = "gallery_easel"
@@ -18,6 +19,8 @@ _SILENT = ("", "silent", "none", "(silent)", "沉默", "无", "-")
 
 def _one_line(raw: str) -> str:
     for line in (raw or "").splitlines():
+        if re.match(r"^\s*(?:THOUGHT|MOVE|ACTION|内心独白|移动|动作)\s*[:：]", line, re.I):
+            continue  # a small model sometimes answers in the 4-line tick format
         line = re.sub(r"^(?:SAY|REPLY|发言|回复)\s*[:：]\s*", "", line.strip(), flags=re.I)
         line = line.strip("\"'`“”<> ")
         if line:
@@ -61,21 +64,37 @@ class SocialMixin:
             return []
         _, ev, listener = self.rng.choice(named or openers)
         speaker, line, out = residents[ev["resident_id"]], ev["say"], []
+        opener, partner = speaker, listener
+        said = [line]
+        heard = [f"{speaker['name_zh' if lang == 'zh' else 'name_en']}: {line}"]
         for _ in range(turns):
+            aff = next((r["affinity"] for r in self.db.list_relationships(listener["id"])
+                        if r["res_b"] == speaker["id"]), 0.0)
             if lang == "zh":
                 prompt = (f"你是「{listener['name_zh']}」。性格：{listener['persona_zh']}\n"
-                          f"{speaker['name_zh']}对你说：“{line}”\n只回一句简短自然的话，或 SILENT。")
+                          f"你对{speaker['name_zh']}的态度：{mind.feeling(aff, True)}\n"
+                          "对话：\n" + "\n".join(heard[-4:]) +
+                          "\n接一句简短自然的话（要有新内容，别复述），或 SILENT。")
             else:
                 prompt = (f"You are {listener['name_en']}. Personality: {listener['persona_en']}\n"
-                          f"{speaker['name_en']} says to you: \"{line}\"\n"
-                          "Reply with ONE short spoken line in your own voice, or SILENT.")
+                          f"Your view of {speaker['name_en']}: {mind.feeling(aff, False)}\n"
+                          "Conversation so far:\n" + "\n".join(heard[-4:]) +
+                          "\nReply with ONE short spoken line that adds something new (do not repeat), or SILENT.")
             texts, _stats = self.runner.generate_batch_text([prompt], max_tokens=50, temp=0.85, enable_thinking=False)
             line = _one_line(texts[0] if texts else "")
-            if not line:
+            if not line or mind.is_echo(line, said):
                 break
+            said.append(line)
+            heard.append(f"{listener['name_zh' if lang == 'zh' else 'name_en']}: {line}")
             out.append(self._emit(listener, line, "reply", f"replies to {speaker['name_en']}"))
             self.db.bump_relationship(listener["id"], speaker["id"], 0.3, note=line[:80])
             speaker, listener = listener, speaker
+        if out:  # both sides remember the exchange
+            day = out[-1]["sim_day"]
+            for me, them in ((opener, partner), (partner, opener)):
+                gist = (f"和{them['name_zh']}聊天：“{out[-1]['say'][:80]}”" if lang == "zh"
+                        else f"Chatted with {them['name_en']}; it ended on: {out[-1]['say'][:80]}")
+                self.db.add_memory(me["id"], day, gist, kind="episode", salience=0.55)
         return out
 
     # ---- gardener whisper

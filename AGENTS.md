@@ -72,6 +72,9 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 3. **Preserve `SAY: SILENT`** so residents remain quiet when alone or contemplative — constant forced dialogue quickly becomes repetitive.
 4. **Support both `en` and `zh` modes** cleanly whenever adding new prompt fields or UI labels.
 
+5. **Action ids contain `_`**, which regex `\b` treats as part of the word. Always match through `action_is()` (it normalises `_`), and add any new action id offered in the prompt to `tests/test_loop.py`.
+6. **Keep the observe→act→feedback loop closed**: the prompt carries the resident's own last action/line and why a failed action failed (`agent_mind.recap`, `outcome:<id>` in kv).
+
 ### C. Database Backwards Compatibility (`garden_db.py`)
 - The live SQLite DB at `data/garden.sqlite3` runs in `WAL` mode under `self._lock` (`threading.RLock()`).
 - **Never destroy or wipe `data/garden.sqlite3`** during feature work.

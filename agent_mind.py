@@ -89,6 +89,42 @@ def pick_micro_event(rng: random.Random, last_text: str = "") -> dict:
     return {"en": en, "zh": zh, "zone_id": zone}
 
 
+# ---------------------------------------------------------------- self-repetition & working memory
+
+def similarity(a: str, b: str) -> float:
+    """Word / CJK-bigram Jaccard, 0..1."""
+    x, y = tokens(a), tokens(b)
+    if not x or not y:
+        return 1.0 if a.strip() and a.strip().lower() == b.strip().lower() else 0.0
+    return len(x & y) / len(x | y)
+
+
+def is_echo(line: str, recent: list[str], threshold: float = 0.8) -> bool:
+    return bool(line) and any(similarity(line, r) >= threshold for r in recent if r)
+
+
+def feeling(affinity: float, zh: bool) -> str:
+    """A 2B model reads words far better than signed numbers."""
+    for floor, en, cn in ((5, "close friend", "挚友"), (1.5, "likes", "有好感"),
+                          (-0.5, "acquaintance", "点头之交"), (-3, "annoyed by", "有点不满")):
+        if affinity >= floor:
+            return cn if zh else en
+    return "死对头" if zh else "rival of"
+
+
+def recap(last_action: str, last_say: str, outcome: dict | None, zh: bool) -> str:
+    """What I just did, so the model can continue instead of starting over."""
+    parts = []
+    if last_action:
+        parts.append((f"你上一步：{last_action[:60]}") if zh else f"You just did: {last_action[:60]}")
+    if last_say:
+        parts.append((f"你刚说过“{last_say[:60]}”（别重复）") if zh
+                     else f'You just said "{last_say[:80]}" (do not repeat it)')
+    if outcome:
+        parts.append(outcome["zh" if zh else "en"])
+    return ("；" if zh else ". ").join(parts)
+
+
 # ---------------------------------------------------------------- projects & rituals
 
 # (title_en, title_zh, action_type that advances it)
