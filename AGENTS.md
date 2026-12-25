@@ -4,6 +4,8 @@ Welcome! This file gives AI coding agents and human contributors the exact envir
 
 See **[README.md](./README.md)** for overview and **[ROADMAP.md](./ROADMAP.md)** for the curated feature backlog.
 
+**Cross-session memory: [todo.md](./todo.md)** — task status and session log. Read it before starting; update and push it after each step.
+
 ---
 
 ## 1. Environment & Directory Rules (Apple Silicon M4)
