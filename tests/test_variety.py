@@ -83,6 +83,15 @@ class WorldTests(unittest.TestCase):
         self.assertTrue(world_rules.hints(n, "koi_pond", "book_hut", False))
         self.assertEqual(world_rules.update_needs(n, "drink_tea", 0, False)["thirst"], 0.0)
 
+    def test_world_reply_is_not_repeated_to_neighbours(self):
+        eng = make_engine()
+        eng.runner.generate_batch_text = lambda p, **k: (
+            ["THOUGHT: hm\nMOVE: tea_pavilion\nACTION: drink_tea\nSAY: SILENT"] * len(p), {})
+        for _ in range(3):
+            eng.step_once()
+        self.assertTrue(any(" — " in e["action_detail"] for e in eng.db.list_events(limit=50)))
+        self.assertFalse(any(" — " in r["last_action"] for r in eng.db.list_residents()))
+
 
 class VarietyTests(unittest.TestCase):
     def test_projects_rotate_on_expiry_and_completion(self):

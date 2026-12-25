@@ -882,7 +882,7 @@ class GardenEngine(SocialMixin):
 
                 self.db.update_resident_runtime(
                     res["id"], new_z, mood, energy,
-                    pr["thought"], act_detail, pr["say"], tick,
+                    pr["thought"], act_detail.split(" — ")[0], pr["say"], tick,  # the world's reply goes via outcome:
                 )
                 ev = {
                     "tick": tick,
