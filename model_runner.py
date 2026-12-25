@@ -103,7 +103,8 @@ class LFMRunner:
                 verbose=False,
             )
             dt = time.time() - t0
-            texts = [_strip_think_tags(t) for t in bout.texts]
+            # a truncated thought (no closing tag) is unusable: return "" so callers fall back
+            texts = ["" if enable_thinking and "</think>" not in t else _strip_think_tags(t) for t in bout.texts]
             tps = float(getattr(bout.stats, "generation_tps", 0.0) or 0.0)
             mem_mb = round(mx.get_peak_memory() / 1048576.0, 1)
             self.stats["batches"] += 1
@@ -143,7 +144,7 @@ class LFMRunner:
                 verbose=False,
             )
             dt = time.time() - t0
-            txt = _strip_think_tags(out.text)
+            txt = "" if enable_thinking and "</think>" not in out.text else _strip_think_tags(out.text)
             tps = float(getattr(out, "generation_tps", 0.0) or 0.0)
             self.stats["vision_calls"] += 1
             self.stats["peak_mem_mb"] = round(mx.get_peak_memory() / 1048576.0, 1)

@@ -17,6 +17,7 @@ import urllib.request
 from typing import Optional
 
 import agent_mind as mind
+from engine_social import GALLERY_ZONE, SocialMixin
 from garden_db import GardenDB
 
 ZONES_SEED = [
@@ -82,6 +83,15 @@ ZONES_SEED = [
         "desc_en": "Weathered cedar post pinned with scraps of paper, reminders, and odd poems.",
         "desc_zh": "风吹日晒的木牌，钉着居民们留下的纸条与怪诗。",
         "state": {"pins": 1},
+    },
+    {
+        "id": "gallery_easel",
+        "name_en": "Outdoor Gallery Easel",
+        "name_zh": "露天画架",
+        "x": 0.84, "y": 0.18,
+        "desc_en": "A weathered easel where pictures are pinned up for critique.",
+        "desc_zh": "一座风化的画架，钉上画片供大家品评。",
+        "state": {"exhibit": "empty"},
     },
 ]
 
@@ -265,7 +275,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine:
+class GardenEngine(SocialMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -277,6 +287,11 @@ class GardenEngine:
         self.last_tick_stats = {"wall_s": 0.0, "tps": 0.0, "vision_calls": 0}
         self._bootstrap_if_empty()
         self.rng = random.Random()
+        self.version = 0  # bumped on every visible change (drives SSE)
+        self.thinking = os.environ.get("ZEN_THINKING", "0") == "1"
+        for z in ZONES_SEED:  # add zones introduced after a DB was first seeded
+            if z["id"] not in {x["id"] for x in self.db.list_zones()}:
+                self.db.upsert_zone(z)
 
     def _bootstrap_if_empty(self):
         if self.db.count_residents() == 0:
@@ -315,17 +330,20 @@ class GardenEngine:
         self._wake_ev.set()
 
     def set_speed(self, speed: str):
+        self.version += 1
         if speed not in SPEED_INTERVALS:
             raise ValueError(f"Invalid speed: {speed}")
         self.db.set_kv("speed", speed)
         self._wake_ev.set()
 
     def set_lang(self, lang: str):
+        self.version += 1
         if lang not in ("en", "zh"):
             raise ValueError("lang must be 'en' or 'zh'")
         self.db.set_kv("lang", lang)
 
     def set_weather(self, weather: str):
+        self.version += 1
         if weather not in WEATHERS:
             raise ValueError(f"Invalid weather: {weather}")
         self.db.set_kv("weather", weather)
@@ -341,6 +359,7 @@ class GardenEngine:
             self.db.update_zone_state("sand_court", st)
 
     def ring_bell(self, message: str = ""):
+        self.version += 1
         tick = int(self.db.get_kv("tick", 0))
         day, _, _, t_str, _ = sim_clock(tick)
         self.db.set_kv("bell_tick", tick)
@@ -729,9 +748,15 @@ class GardenEngine:
                     prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
                         if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
                 if v_item is not None:
-                    txt, _ = self.runner.generate_vision(
-                        prompt, v_item["image_path"], max_tokens=120, temp=0.8, enable_thinking=False
-                    )
+                    if v_item["zone_id"] == GALLERY_ZONE:
+                        prompt += ("\n画架上有新画片。在 ACTION 里写 archive（收藏）或 leave。" if lang == "zh" else
+                                   "\nJudge the pinned picture: invent a backstory, and start ACTION with 'archive' or 'leave'.")
+                    txt = self._think_or_fast(
+                        lambda think, n: self.runner.generate_vision(
+                            prompt, v_item["image_path"], max_tokens=n, temp=0.8, enable_thinking=think)[0],
+                        fast_tokens=120)
+                    pr_v = parse_resident_reply(txt, valid_zones, res["zone_id"])
+                    self._gallery_vote(v_item, res, pr_v["action"], pr_v["say"], day, tick)
                     raw_replies[res["id"]] = txt
                     vision_used_ids.add(res["id"])
                     self.db.mark_item_inspected(v_item["id"], res["id"])
@@ -796,6 +821,11 @@ class GardenEngine:
             self._spread_gossip(step_events, residents, day, lang)
             self._check_repetition(tick)
             self.db.set_kv("tick", tick)
+            step_events += self._conversation(list(step_events), lang)
+            self._periodic_vision(tick, phase, weather, cat_zone, os.path.dirname(os.path.abspath(self.db.db_path)))
+            if hh == 0 and mm == 0:
+                self._expire_visitors(day, tick)
+            self.version += 1
             self.last_tick_stats = {
                 "wall_s": batch_stats.get("wall_s", 0.0),
                 "tps": batch_stats.get("tps", 0.0),
@@ -818,6 +848,14 @@ class GardenEngine:
                 "stats": self.last_tick_stats,
                 "events": step_events,
             }
+
+    def _think_or_fast(self, gen, fast_tokens: int) -> str:
+        """High-salience moment: try thinking mode, fall back if the answer never arrived."""
+        if self.thinking:
+            txt = gen(True, fast_tokens + 400)
+            if txt.strip():
+                return txt
+        return gen(False, fast_tokens)
 
     # ---- cognitive scaffolding (see agent_mind.py)
     def project_for(self, res_id: str, day: int) -> dict:
@@ -848,6 +886,9 @@ class GardenEngine:
         ev = self.db.get_kv("micro_event")
         if ev and tick - ev["tick"] <= 1 and ev["zone_id"] in ("", res["zone_id"]):
             lines.append(("突发小事：" + ev["zh"]) if zh else ("Just now: " + ev["en"]))
+        sky = self.db.get_kv("sky_note")
+        if sky and tick - sky["tick"] <= 18:
+            lines.append(("天空镜：" if zh else "Sky Mirror shows: ") + sky["text"])
         for rt in self.db.query("SELECT * FROM rituals WHERE hour=?", (hh,)):
             lines.append(f"仪式时间：{rt['name']} @ {rt['zone_id']}" if zh
                          else f"Ritual hour: {rt['name']} at {rt['zone_id']}")
@@ -931,8 +972,9 @@ class GardenEngine:
                     + "\n".join(sample_lines)
                     + "\nReply in EXACTLY 3 lines:\nHEADLINE: <short witty newspaper headline>\nSUMMARY: <2-3 lively sentences summarizing the day's little dramas>\nPOEM: <one playful 3-line haiku separated by ' / '>"
                 )
-            ctexts, _ = self.runner.generate_batch_text([cp], max_tokens=160, temp=0.75, enable_thinking=False)
-            raw = ctexts[0] if ctexts else ""
+            raw = self._think_or_fast(
+                lambda think, n: (self.runner.generate_batch_text([cp], max_tokens=n, temp=0.75, enable_thinking=think)[0] or [""])[0],
+                fast_tokens=160)
             hl, sm, pm = f"Day {finished_day} in the Zen Garden", "", ""
             for ln in raw.splitlines():
                 ln = ln.strip()

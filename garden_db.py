@@ -137,6 +137,13 @@ class GardenDB:
                     progress INTEGER NOT NULL DEFAULT 0,
                     start_day INTEGER NOT NULL DEFAULT 1
                 );
+                CREATE TABLE IF NOT EXISTS item_votes (
+                    item_id INTEGER NOT NULL,
+                    resident_id TEXT NOT NULL,
+                    vote TEXT NOT NULL,
+                    comment TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (item_id, resident_id)
+                );
                 CREATE TABLE IF NOT EXISTS rituals (
                     name TEXT PRIMARY KEY,
                     zone_id TEXT NOT NULL,

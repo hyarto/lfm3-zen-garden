@@ -57,6 +57,8 @@ class MockRunner:
         if "HEADLINE:" in prompt:
             return ("HEADLINE: Ladle Still At Large\nSUMMARY: Tea was brewed and doubted. "
                     "The koi declined to be counted.\nPOEM: wet gravel / one paw print / nobody confesses")
+        if "ONE short spoken line" in prompt or "回一句" in prompt or "一句简短的话回答" in prompt:
+            return r.choice(self._SAYS)
         if "MOVE:" not in prompt:
             return r.choice(self._THOUGHTS)
         m = re.search(r"(?:Zones|可去区域)\s*[:：]\s*(.+)", prompt)
