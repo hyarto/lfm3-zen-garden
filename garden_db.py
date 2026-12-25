@@ -144,6 +144,13 @@ class GardenDB:
                     comment TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY (item_id, resident_id)
                 );
+                CREATE TABLE IF NOT EXISTS legends (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    sim_day INTEGER NOT NULL,
+                    mystery TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS rituals (
                     name TEXT PRIMARY KEY,
                     zone_id TEXT NOT NULL,

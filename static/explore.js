@@ -9,7 +9,24 @@
     if (replay) return;
     await basePoll();
     window.onGardenRefresh?.();
-    fillSelects(); renderGraph(); renderTraditions(); renderAmbient();
+    fillSelects(); renderGraph(); renderTraditions(); renderAmbient(); renderMystery();
+  };
+
+  // ---- mysteries & legends (textContent only: model text never becomes HTML)
+  function renderMystery() {
+    if (!state) return;
+    const m = state.mystery, box = $('mysteryBox');
+    const name = id => state.residents.find(r => r.id === id)?.name_zh || id;
+    const lines = m ? [`《${m.title_zh}》 · 第${m.start_day}天开始`,
+      ...m.clues.map((c, i) => `线索 ${i + 1}：${c.found_by.length ? '已被 ' + c.found_by.map(name).join('、') + ' 发现' : '还没人注意到'}`),
+      ...m.theories.slice(-3).map(t => `${t.name}：“${t.text}”`)] : ['园子里暂时风平浪静。'];
+    const row = text => Object.assign(document.createElement('div'), { textContent: text });
+    box.replaceChildren(...lines.map(row));
+    $('legends').replaceChildren(...(state.legends || []).map(l => row(`📜 第${l.sim_day}天 ${l.content}`)));
+    $('myStart').disabled = !!m;
+  }
+  $('myStart').onclick = async () => {
+    if (await post('/api/gardener/mystery', { key: $('myKey').value })) { toast('🕵️ 园子里有什么东西不对劲了…'); window.poll(); }
   };
 
   // ---- SSE with polling fallback

@@ -20,6 +20,10 @@ class CommandReq(BaseModel):
     text: str = Field(..., max_length=400)
 
 
+class MysteryReq(BaseModel):
+    key: str = Field("", max_length=40)
+
+
 class ResidentReq(BaseModel):
     name: str
     persona: str
@@ -81,6 +85,13 @@ def build_router(engine, db) -> APIRouter:
             elif a["type"] == "whisper":
                 a["reply"] = whisper(a["resident_id"], a["message"][:240])["say"]
         return {"ok": True, "actions": actions}
+
+    @router.post("/api/gardener/mystery")
+    def gardener_mystery(req: MysteryReq):
+        try:
+            return {"ok": True, "mystery": engine.start_mystery(req.key)}
+        except ValueError as e:
+            raise HTTPException(409 if engine.mystery() else 400, str(e))
 
     @router.post("/api/residents")
     def create_resident(req: ResidentReq):

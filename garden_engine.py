@@ -22,6 +22,7 @@ import loop_score
 import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
 from garden_db import GardenDB
+from mysteries import MysteryMixin
 
 ZONES_SEED = [
     {
@@ -304,7 +305,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(SocialMixin):
+class GardenEngine(SocialMixin, MysteryMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -984,6 +985,7 @@ class GardenEngine(SocialMixin):
             self._check_repetition(tick)
             self.db.set_kv("tick", tick)
             step_events += self._conversation(list(step_events), lang)
+            step_events += self._advance_mystery(list(step_events), day, hh, tick, lang)
             self._periodic_vision(tick, phase, weather, cat_zone, os.path.dirname(os.path.abspath(self.db.db_path)))
             if hh == 0 and mm == 0:
                 self._expire_visitors(day, tick)
@@ -1111,6 +1113,7 @@ class GardenEngine(SocialMixin):
         sky = self.db.get_kv("sky_note")
         if sky and tick - sky["tick"] <= 18:
             lines.append(("天空镜：" if zh else "Sky Mirror shows: ") + sky["text"])
+        lines += self._mystery_context(res, zh)
         for rt in self.db.query("SELECT * FROM rituals WHERE hour=?", (hh,)):
             lines.append(f"仪式时间：{rt['name']} @ {rt['zone_id']}" if zh
                          else f"Ritual hour: {rt['name']} at {rt['zone_id']}")
@@ -1246,5 +1249,7 @@ class GardenEngine(SocialMixin):
             "projects": self.db.query("SELECT * FROM projects"),
             "rituals": self.db.query("SELECT * FROM rituals"),
             "micro_event": self.db.get_kv("micro_event"),
+            "mystery": self.mystery(),
+            "legends": self.db.query("SELECT * FROM legends ORDER BY id DESC LIMIT 12"),
         }
 

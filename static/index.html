@@ -241,6 +241,11 @@
         <button id="wsSend">送出</button><div id="wsReply" class="ev-thought"></div></div>
       <div class="chron-card"><strong>🗣️ 园丁口令</strong>
         <input id="cmdText" placeholder="下雨，然后告诉茶眠说桥上有封信" maxlength="400" /><button id="cmdSend">执行</button></div>
+      <div class="chron-card"><strong>🕵️ 花园谜案</strong><div id="mysteryBox" class="ev-thought"></div>
+        <div class="dock-row"><select id="myKey"><option value="">随机谜案</option><option value="tea_ladle">失踪的茶勺</option>
+          <option value="midnight_bell">谁敲了午夜钟？</option><option value="half_map">年糕叼回的半张地图</option>
+          <option value="ninth_scale">第九条锦鲤的鳞片</option></select><button id="myStart">开启谜案</button></div>
+        <div id="legends"></div></div>
       <div class="chron-card"><strong>🤝 关系图</strong><canvas id="relGraph" width="420" height="300"></canvas></div>
       <div class="chron-card"><strong>🎯 心愿与仪式</strong><div id="traditions"></div></div>
       <div class="chron-card"><strong>⏳ 时间旅行</strong><input id="ttSlider" type="range" />
