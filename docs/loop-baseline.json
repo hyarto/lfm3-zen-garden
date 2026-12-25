@@ -1,0 +1,64 @@
+{
+  "turns": 360,
+  "vocabulary_diversity": 0.294,
+  "unique_line_ratio": 0.911,
+  "silence_ratio": 0.325,
+  "zone_mobility_entropy": 0.788,
+  "move_rate": 0.089,
+  "social_interaction_density": 0.072,
+  "action_validity_rate": 0.511,
+  "memories": 71,
+  "gossip_memories": 29,
+  "loop": {
+    "loop_score": 0.467,
+    "loop_place": 0.78,
+    "loop_action": 0.215,
+    "loop_topic": 0.493,
+    "looping_turn_ratio": 0.251,
+    "residents": {
+      "chamian": {
+        "score": 0.336,
+        "place": 0.596,
+        "action": 0.117,
+        "topic": 0.365
+      },
+      "fengling": {
+        "score": 0.493,
+        "place": 0.813,
+        "action": 0.221,
+        "topic": 0.53
+      },
+      "moqian": {
+        "score": 0.445,
+        "place": 0.737,
+        "action": 0.194,
+        "topic": 0.482
+      },
+      "shizhou": {
+        "score": 0.478,
+        "place": 0.816,
+        "action": 0.174,
+        "topic": 0.534
+      },
+      "shuyu": {
+        "score": 0.578,
+        "place": 0.874,
+        "action": 0.376,
+        "topic": 0.569
+      },
+      "xingchi": {
+        "score": 0.475,
+        "place": 0.842,
+        "action": 0.208,
+        "topic": 0.481
+      }
+    }
+  },
+  "_meta": {
+    "code": "7257410 (L1 only, behaviour unchanged)",
+    "model": "LFM3-VL-2B Q6_K GGUF, llama.cpp b13710, CPU",
+    "ticks": 60,
+    "seed": 7,
+    "lang": "en"
+  }
+}
