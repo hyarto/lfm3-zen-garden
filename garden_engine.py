@@ -17,6 +17,7 @@ import urllib.request
 from typing import Optional
 
 import agent_mind as mind
+import loop_score
 from engine_social import GALLERY_ZONE, SocialMixin
 from garden_db import GardenDB
 
@@ -483,7 +484,7 @@ class GardenEngine(SocialMixin):
 
         cat_here = cat_zone == res["zone_id"]
         notice_str = "; ".join(f"[{n['author']}] {n['content']}" for n in notices[:3]) or "empty"
-        mem_str = " | ".join(m["content"] for m in memories[:3]) or ("刚来到花园" if is_zh else "none yet")
+        mem_str = " | ".join(m["content"] for m in memories[:3]) or ("暂时想不起什么" if is_zh else "nothing comes to mind")
         names = {r["id"]: r["name_zh" if is_zh else "name_en"] for r in residents}
         known = [rl for rl in rels if rl["res_b"] in names]
         # strongest feelings first (dislikes matter as much as friendships), neighbours before others
@@ -747,12 +748,8 @@ class GardenEngine(SocialMixin):
                 recent_ev = [
                     e for e in self.db.list_events(limit=12) if e["zone_id"] == res["zone_id"]
                 ][:4]
-                query = " ".join([res["zone_id"], res.get("last_thought", "")]
-                                 + [p["name_en"] + " " + p["name_zh"] for p in residents
-                                    if p["zone_id"] == res["zone_id"] and p["id"] != res["id"]]
-                                 + [i["name"] for i in items if i["zone_id"] == res["zone_id"]]
-                                 + [e["say"] for e in recent_ev])
-                mems = mind.retrieve_memories(self.db.list_memories(res["id"], limit=200), query, day)
+                looping = self._is_looping(res["id"])
+                mems = self._recall(res, residents, items, recent_ev, day, tick, looping)
                 rels = self.db.list_relationships(res["id"])
                 v_item = vision_targets.get(res["id"])
                 prompt = self._build_resident_prompt(
@@ -917,6 +914,35 @@ class GardenEngine(SocialMixin):
         return gen(False, fast_tokens)
 
     # ---- cognitive scaffolding (see agent_mind.py)
+    def _is_looping(self, res_id: str) -> bool:
+        events = self.db.list_events(limit=30, resident_id=res_id)
+        return loop_score.current_loop(events)["score"] >= loop_score.THRESHOLD
+
+    def _recall(self, res: dict, residents: list[dict], items: list[dict], recent_ev: list[dict],
+                day: int, tick: int, looping: bool) -> list[dict]:
+        """Memories for this tick. A looping resident's own thought/words are left out of the query,
+        otherwise they pull back the memories that feed the same thought."""
+        query = [res["zone_id"], "" if looping else res.get("last_thought", "")]
+        query += [p["name_en"] + " " + p["name_zh"] for p in residents
+                  if p["zone_id"] == res["zone_id"] and p["id"] != res["id"]]
+        query += [i["name"] for i in items if i["zone_id"] == res["zone_id"]]
+        query += [e["say"] for e in recent_ev if not (looping and e["resident_id"] == res["id"])]
+        used = {k: t for k, t in (self.db.get_kv(f"memcool:{res['id']}") or {}).items()
+                if 0 < tick - t <= mind.MEMORY_COOLDOWN}
+        mems = mind.retrieve_memories(self.db.list_memories(res["id"], limit=200), " ".join(query), day,
+                                      exclude={int(k) for k in used})
+        used.update({str(m["id"]): tick for m in mems})
+        self.db.set_kv(f"memcool:{res['id']}", used)
+        return mems
+
+    def _remember(self, res_id: str, day: int, content: str, kind: str, salience: float = 0.5) -> bool:
+        """Store a memory unless the resident already holds much the same one."""
+        recent = [m["content"] for m in self.db.list_memories(res_id, limit=30) if m["kind"] == kind]
+        if mind.is_near_duplicate(content, recent):
+            return False
+        self.db.add_memory(res_id, day, content, kind=kind, salience=salience)
+        return True
+
     def project_for(self, res_id: str, day: int) -> dict:
         rows = self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))
         if rows and day - rows[0]["start_day"] < mind.PROJECT_DAYS:
@@ -1009,7 +1035,7 @@ class GardenEngine(SocialMixin):
             for res, txt in zip(target_res, texts):
                 clean = _clean_line(txt.splitlines()[0] if txt else "")
                 if clean:
-                    self.db.add_memory(res["id"], finished_day, clean, kind="reflection")
+                    self._remember(res["id"], finished_day, clean, kind="reflection")
 
         # Write Daily Chronicle
         day_evs = self.db.list_events_for_day(finished_day)

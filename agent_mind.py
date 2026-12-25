@@ -21,9 +21,32 @@ def tokens(text: str) -> set[str]:
     return out
 
 
-def retrieve_memories(memories: list[dict], query: str, cur_day: int, k: int = 3) -> list[dict]:
+MEMORY_COOLDOWN = 4  # ticks a memory rests after it was put in a prompt
+_GIST_PREFIX = re.compile(r"^(?:Chatted with .*?; it ended on: |和.*?聊天：)")
+
+
+def is_near_duplicate(text: str, others: list[str], threshold: float = 0.7) -> bool:
+    """Same memory in other words? Overlap of stemmed topic words relative to the shorter text."""
+    def words(t: str) -> set[str]:
+        return {re.sub(r"(?:ing|ed|es|s)$", "", w) if len(w) > 4 else w for w in tokens(_GIST_PREFIX.sub("", t))}
+
+    mine = words(text)
+    for other in others:
+        if _GIST_PREFIX.sub("", other).strip().lower() == _GIST_PREFIX.sub("", text).strip().lower():
+            return True
+        theirs = words(other)
+        small = min(len(mine), len(theirs))
+        if small >= 3 and len(mine & theirs) / small >= threshold:
+            return True
+    return False
+
+
+def retrieve_memories(memories: list[dict], query: str, cur_day: int, k: int = 3,
+                      exclude: set | None = None) -> list[dict]:
     """Generative-Agents style score. `memories` is newest-first."""
     q = tokens(query)
+    if exclude:
+        memories = [m for m in memories if m.get("id") not in exclude]
 
     def score(m: dict) -> float:
         t = tokens(m["content"])

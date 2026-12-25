@@ -94,7 +94,7 @@ class SocialMixin:
             for me, them in ((opener, partner), (partner, opener)):
                 gist = (f"和{them['name_zh']}聊天：“{out[-1]['say'][:80]}”" if lang == "zh"
                         else f"Chatted with {them['name_en']}; it ended on: {out[-1]['say'][:80]}")
-                self.db.add_memory(me["id"], day, gist, kind="episode", salience=0.55)
+                self._remember(me["id"], day, gist, kind="episode", salience=0.55)
         return out
 
     # ---- gardener whisper
