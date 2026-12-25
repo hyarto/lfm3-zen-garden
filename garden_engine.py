@@ -21,6 +21,7 @@ import intervention
 import loop_score
 import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
+from ecology import EcologyMixin, craft_intent
 from garden_db import GardenDB
 from mysteries import MysteryMixin
 
@@ -305,7 +306,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(SocialMixin, MysteryMixin):
+class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -560,6 +561,7 @@ class GardenEngine(SocialMixin, MysteryMixin):
         actions = list(zip(za_en.split(", "), za_zh.split(", ")))
         if cat_here:
             actions.append(("pet_cat", "pet_cat(撸猫)"))
+        actions += self._craft_offers(res, cur_z, items)
         if zone_items:
             actions += [("pick_up:<item>", "pick_up:<物件>"), ("inspect", "inspect(细看)")]
         if carrying:
@@ -663,6 +665,7 @@ class GardenEngine(SocialMixin, MysteryMixin):
         verb_first = VERB_FIRST.match(al)
         # walking somewhere is its own thing: "walk_to_koi_pond" must not count the koi
         walking = move_target(action_raw, set(zones_map)) == target_zone
+        crafting = craft_intent(action_raw)
         ritual = mind.RITUAL_RE.search(action_raw)
         kind = None if ritual else self._intent(action_raw, target_zone)
         times, result, note = 0, "ok", ""
@@ -691,6 +694,11 @@ class GardenEngine(SocialMixin, MysteryMixin):
                 act_type, mood = "start_ritual", "inspired"
         elif walking:
             act_type = "walk"
+        elif crafting:
+            made = self._craft(crafting, res, target_zone, items, day, tick)
+            if made:
+                act_type, act_detail, mood = crafting, made, "inspired"
+                zones_map.update({z["id"]: z for z in self.db.list_zones()})
         elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
             note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
@@ -719,6 +727,10 @@ class GardenEngine(SocialMixin, MysteryMixin):
                 zones_map["tea_pavilion"]["state"] = st
                 act_type = "brew_tea"
                 mood = "warm"
+                made = self._craft("craft_tea", res, target_zone, items, day, tick)  # needles + warm water
+                if made:
+                    act_type, act_detail = "craft_tea", made
+                    zones_map.update({z["id"]: z for z in self.db.list_zones()})
         elif not verb_first and action_is("drink", al):
             act_type = "drink_tea"
             mood = "cozy"
@@ -764,6 +776,14 @@ class GardenEngine(SocialMixin, MysteryMixin):
                     act_detail = f"placed {it['name']} at {target_zone}"
                     break
 
+        if act_type == "observe":
+            act_detail = self._read_rumours(res, target_zone, action_raw, day) or act_detail
+
+        if act_type == "repair_chime":  # repairing with both parts at hand builds a new one
+            made = self._craft("craft_chime", res, target_zone, items, day, tick)
+            if made:
+                act_type, act_detail = "craft_chime", made
+
         if result == "twist":
             act_detail = f"{action_raw[:60]} — {note}"
 
@@ -800,7 +820,7 @@ class GardenEngine(SocialMixin, MysteryMixin):
         al = action_raw.lower()
         if al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             return "pin_note"
-        if VERB_FIRST.match(al) or move_target(action_raw, {z["id"] for z in ZONES_SEED}):
+        if VERB_FIRST.match(al) or craft_intent(al) or move_target(action_raw, {z["id"] for z in ZONES_SEED}):
             return None
         if action_is("rake", al):
             return "rake_sand" if zone == "sand_court" else None
@@ -834,6 +854,7 @@ class GardenEngine(SocialMixin, MysteryMixin):
             valid_zones = set(zones_map.keys())
             residents = self.db.list_residents()
             self._pin_illustrations(day, hh, tick)
+            self._grow(day, tick, weather)
             items = self.db.list_items()
             notices = self.db.list_notices(limit=4)
 
@@ -1249,6 +1270,7 @@ class GardenEngine(SocialMixin, MysteryMixin):
             "projects": self.db.query("SELECT * FROM projects"),
             "rituals": self.db.query("SELECT * FROM rituals"),
             "micro_event": self.db.get_kv("micro_event"),
+            "ecology": self.ecology(),
             "mystery": self.mystery(),
             "legends": self.db.query("SELECT * FROM legends ORDER BY id DESC LIMIT 12"),
         }
