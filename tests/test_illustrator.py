@@ -37,7 +37,7 @@ class IllustratorTests(unittest.TestCase):
         prompts, real = [], eng.runner.generate_vision
         eng.runner.generate_vision = lambda p, path, **k: (prompts.append(p), real(p, path, **k))[1]
         eng.step_once()
-        self.assertTrue(any("chronicle illustration" in p for p in prompts))
+        self.assertTrue(any("This painting shows YOU" in p for p in prompts))
         self.assertEqual(sum(i["origin"] == "chronicle" for i in eng.db.list_items()), 1)
         self.assertIn("data:image/png;base64,", export_html(eng.db, day1))
         self.assertIn("/drops/chronicle_day1.png", export_markdown(eng.db, day1))

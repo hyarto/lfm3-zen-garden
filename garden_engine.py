@@ -936,11 +936,14 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
                     prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
                         if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
                 if v_item is not None:
-                    if v_item["origin"] == "chronicle":
-                        prompt += (f"\n这是花园日报的插画（{v_item['description']}）。评一评你们被画得像不像。" if lang == "zh" else
-                                   f"\nThis is the garden's own chronicle illustration ({v_item['description']}). "
-                                   "In SAY, critique how you and your neighbours were drawn.")
-                    if v_item["zone_id"] == GALLERY_ZONE:
+                    if v_item["origin"] == "chronicle":  # real model: without this it only praises the scenery
+                        prompt += (f"\n这幅画画的是你和邻居们（{v_item['description']}）。别描述风景。"
+                                   "SAY 写你对自己被画成什么样的抱怨或夸奖，以“他们把我画”开头。"
+                                   "\nACTION 以 archive（收藏）或 leave 开头。" if lang == "zh" else
+                                   f"\nThis painting shows YOU and your neighbours ({v_item['description']}). "
+                                   "Do not describe the scenery. SAY must be your complaint or praise about how "
+                                   "you were drawn, starting with 'They drew'.\nStart ACTION with 'archive' or 'leave'.")
+                    elif v_item["zone_id"] == GALLERY_ZONE:
                         prompt += ("\n画架上有新画片。在 ACTION 里写 archive（收藏）或 leave。" if lang == "zh" else
                                    "\nJudge the pinned picture: invent a backstory, and start ACTION with 'archive' or 'leave'.")
                     txt = self._think_or_fast(
