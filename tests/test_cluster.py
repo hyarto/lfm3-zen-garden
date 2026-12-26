@@ -63,3 +63,20 @@ class BarometerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_real_box16_cluster_schema(self):
+        sample = {
+            "cluster": {
+                "online_nodes": 4,
+                "cur_avg_cpu": 25.7,
+                "cur_avg_npu": 44.9,
+                "win_avg_temp_npu": 58.7,
+                "hottest_temp_c": 94.6,
+                "ram_pct": 64.1,
+                "disk_pct": 40.8,
+                "gpu22": {"feed_consumer": {"session_generated": 16528}},
+            },
+            "nodes": [],
+        }
+        m = cluster.read_metrics(sample)
+        self.assertEqual(m, {"temp": 58.7, "load": 0.449, "images": 16528})

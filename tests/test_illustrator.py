@@ -27,7 +27,7 @@ class IllustratorTests(unittest.TestCase):
         chron = eng.db.list_chronicles()[0]
         self.assertTrue(os.path.isfile(chron["image_path"]))
         sent = json.loads(self.log[0][1])
-        self.assertEqual((sent["size"], sent["response_format"]), ("768x768", "b64_json"))
+        self.assertEqual((sent["size"], sent["response_format"]), ("512x512", "b64_json"))
         self.assertIn(chron["headline"], sent["prompt"])
 
         eng._pin_illustrations(day1, 9, 2)  # same day: not yet
