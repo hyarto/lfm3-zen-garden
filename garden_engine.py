@@ -943,6 +943,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             text_prompts = []
             raw_replies: dict[str, str] = {}
             seen_pictures: list[tuple[dict, dict]] = []
+            event_in_prompts = self.db.get_kv("micro_event")
 
             for res in residents:
                 recent_ev = [
@@ -1030,6 +1031,10 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 self.db.mark_item_inspected(v_item["id"], res["id"])
             vision_used_ids = {res["id"] for _, res in seen_pictures}
             vision_count = len(seen_pictures)
+            # something poked during generation was in nobody's prompt: date it now so next tick sees it
+            poked = self.db.get_kv("micro_event")
+            if poked != event_in_prompts:
+                self.db.set_kv("micro_event", {**poked, "tick": tick})
             # no reply (that one request failed): no turn, they stay as they are
             actors = [r for r in residents if raw_replies.get(r["id"], "").strip()]
 

@@ -446,8 +446,8 @@ class WorkMixin:
             st = self.work_state(res_id)
             if order == "urge":
                 st["urged_day"] = day
-                if st["shift"]:
-                    st["shift"]["skipped"] = False
+                if st["shift"]:  # called off or playing hooky: either way the question is open again
+                    st["shift"]["skipped"] = st["shift"]["truant"] = False
             elif order == "holiday":
                 st["holiday_day"], st["shift"] = day, None
             elif order == "bonus":

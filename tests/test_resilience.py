@@ -92,6 +92,37 @@ class ResilienceTest(unittest.TestCase):
         state = next(z for z in engine.db.list_zones() if z["id"] == "tea_pavilion")["state"]
         self.assertEqual(state.get("gift"), "left mid-tick")
 
+    def test_poke_during_generation_reaches_the_next_tick(self):
+        engine = make_engine()
+        seen = []
+
+        class Poked(MockRunner):
+            def generate_batch_text(self, prompts, *a, **k):
+                seen.append(prompts)
+                if len(seen) == 1:
+                    engine.interact("m_owl")
+                return super().generate_batch_text(prompts)
+        engine.runner = Poked(1)
+        engine._conversation = lambda *a: []
+        owl = engine.db.get_kv("micro_event")
+        self.assertIsNone(owl)
+        engine.step_once()
+        event = engine.db.get_kv("micro_event")
+        self.assertEqual(event["tick"], 1)
+        self.assertLessEqual(2 - event["tick"], 1)  # still fresh for the prompts of tick 2
+
+    def test_urging_brings_back_a_resident_playing_hooky(self):
+        engine = make_engine()
+        engine.db.set_kv("tick", 3)  # 07:00, Chamian's shift
+        state = engine.work_state("chamian")
+        state["shift"] = {"day": 1, "work": 0, "slack": 0, "lazy": 0, "absent": 1, "travel": 0,
+                          "skipped": False, "truant": True, "caught": 0}
+        engine._save_work("chamian", state)
+        self.assertEqual(engine._work_offers(engine.find_resident("chamian"), 1, 7), ([], False))
+        engine.gardener_work_order("chamian", "urge")
+        offers, _ = engine._work_offers(engine.find_resident("chamian"), 1, 7)
+        self.assertIn("go_to_work", [o[0] for o in offers])
+
     def test_one_lost_reply_only_skips_that_resident(self):
         engine = make_engine()
 
