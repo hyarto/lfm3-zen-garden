@@ -457,7 +457,7 @@
   }
 
   window.ZEN_MAPS.mountain = {
-    hub: { x: 430, y: 330 },
+    hub: { x: 384, y: 284 }, // walkers pass here: clear of the gate roof
     at: { mountain_gate: [420, 410], stone_yard: [200, 270], observatory: [640, 170], hot_spring: [690, 390] },
     labels: { mountain_gate: [420, 506], stone_yard: [200, 352], observatory: [640, 258], hot_spring: [690, 482] },
     lights: [[350, 392, 52], [490, 392, 52], [690, 165, 46], [823, 384, 44], [316, 470, 58]],
