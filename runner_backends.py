@@ -66,15 +66,15 @@ class MockRunner:
                     "The koi declined to be counted.\nPOEM: wet gravel / one paw print / nobody confesses")
         if "ONE short spoken line" in prompt or "回一句" in prompt or "一句简短的话回答" in prompt:
             return r.choice(self._SAYS)
-        if "MOVE:" not in prompt:
-            return r.choice(self._THOUGHTS)
         choice = None
         if "slack_off" in prompt:
             choice = r.choices(["work", "slack_off", "nap"], [6, 3, 1])[0]
         elif "go_to_work" in prompt:
-            choice = r.choices(["go_to_work", "skip_work", ""], [8, 1, 1])[0]
+            choice = r.choices(["go_to_work", "skip_work", "play_hooky"], [8, 1, 1])[0]
         if choice:
             return f"THOUGHT: {r.choice(self._THOUGHTS)}\nMOVE: stay\nACTION: {choice}\nSAY: SILENT"
+        if "MOVE:" not in prompt:
+            return r.choice(self._THOUGHTS)
         m = re.search(r"(?:Zones|可去区域)\s*[:：]\s*(.+)", prompt)
         zones = re.findall(r"[a-z]+_[a-z]+", m.group(1)) if m else []
         move = r.choice(zones) if zones and r.random() < 0.3 else "stay"

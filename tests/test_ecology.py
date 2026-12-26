@@ -76,7 +76,7 @@ class CraftingTests(unittest.TestCase):
         random.seed(5)
         eng = make_engine(seed=5)
         eng.rng.seed(5)
-        for _ in range(200):
+        for _ in range(230):  # the first mystery ends by tick 75 + MAX_TICKS
             eng.step_once()
         names = [i["name"] for i in eng.db.list_items() if i["origin"] in ("crafted", "ingredient")]
         self.assertEqual(len(names), len(set(names)))

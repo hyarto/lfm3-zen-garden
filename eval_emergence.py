@@ -49,7 +49,7 @@ def compute_metrics(events: list[dict], memories: list[dict]) -> dict:
     }
 
 
-WORK_ACTIONS = ("work", "slack_off", "nap_on_job", "commute", "skip_work")
+WORK_ACTIONS = ("work", "slack_off", "nap_on_job", "commute", "skip_work", "play_hooky")
 
 
 def work_metrics(events: list[dict], log: list[dict]) -> dict:

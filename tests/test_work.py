@@ -126,6 +126,42 @@ class Engine(unittest.TestCase):
         with self.assertRaises(ValueError):
             engine.gardener_work_order("nobody", "urge")
 
+    def test_shift_turns_get_a_short_closed_choice_prompt(self):
+        engine = self.scripted("daydream")
+        self.run_until(engine, 3)
+        ask = next(p for p in engine.runner.prompts if "WORK SHIFT" in p)
+        for choice in work.AWAY:
+            self.assertIn(choice, ask)
+        self.assertNotIn("MOVE:", ask)  # nothing else competes with the decision
+        self.assertNotIn("slack_off", ask)
+        engine.runner.action = "go_to_work"
+        self.run_until(engine, 4)
+        engine.runner.prompts.clear()
+        self.run_until(engine, 5)
+        ask = next(p for p in engine.runner.prompts if "WORK SHIFT" in p)
+        for choice in work.AT_POST:
+            self.assertIn(choice, ask)
+
+    def test_hooky_walks_off_and_is_not_asked_again(self):
+        engine = self.scripted("play_hooky")
+        self.run_until(engine, 3)
+        res = next(r for r in engine.db.list_residents() if r["id"] == "chamian")
+        self.assertIn(res["zone_id"], work.HOOKY_SPOTS)
+        self.assertTrue(self.last(engine, "chamian", "play_hooky"))
+        engine.runner.action = "daydream"
+        engine.runner.prompts.clear()
+        self.run_until(engine, 5)
+        self.assertFalse([p for p in engine.runner.prompts if "You are Chamian" in p and "ACTION must be" in p])
+        self.run_until(engine, 12)
+        self.assertEqual(engine.work_state("chamian")["last"]["verdict"], "absent")
+
+    def test_every_offered_id_is_understood(self):
+        expected = {"work": "work", "slack_off": "slack", "nap": "lazy",
+                    "go_to_work": "go", "skip_work": "skip", "play_hooky": "truant"}
+        self.assertEqual(set(expected), set(work.AT_POST) | set(work.AWAY))
+        for action, intent in expected.items():
+            self.assertEqual(work.work_intent(action), intent, action)
+
     def test_mock_run_over_days_settles_every_job(self):
         engine = make_engine(seed=3)
         engine.rng.seed(3)

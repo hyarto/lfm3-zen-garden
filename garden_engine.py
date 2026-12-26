@@ -931,6 +931,15 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin):
                 mems = self._recall(res, residents, items, recent_ev, day, tick, looping)
                 rels = self.db.list_relationships(res["id"])
                 v_item = vision_targets.get(res["id"])
+                if v_item is None:  # on shift, the job is the whole question
+                    ask = self.shift_prompt(
+                        res, intervention.persona(res, lang == "zh", tick, set()), day, t_str, zones_map,
+                        [r["name_zh" if lang == "zh" else "name_en"] for r in residents
+                         if r["zone_id"] == res["zone_id"] and r["id"] != res["id"]], lang == "zh")
+                    if ask:
+                        text_residents.append(res)
+                        text_prompts.append(ask)
+                        continue
                 prompt = self._build_resident_prompt(
                     res, zones_map, residents, items, notices, recent_ev, mems, rels,
                     day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,

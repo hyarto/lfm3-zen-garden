@@ -15,9 +15,7 @@ from eval_emergence import work_metrics
 from garden_db import GardenDB
 from garden_engine import GardenEngine, parse_resident_reply, sim_clock
 from runner_backends import MockRunner, create_runner
-from work import JOBS, work_intent
-
-SHIFT_MARKS = ("WORK SHIFT now", "现在是上工时间")
+from work import JOBS, SHIFT_MARKS, work_intent
 
 
 class ShiftOnlyRunner(MockRunner):
@@ -41,7 +39,7 @@ class ShiftOnlyRunner(MockRunner):
             return
         job = JOBS[res_id]
         parsed = parse_resident_reply(raw, {j["zone"] for j in JOBS.values()}, "")
-        row = {"tick": self.tick, "resident": res_id, "at_post": f"[{job['zone']}]" in prompt or f"（{job['zone']}），状态" in prompt,
+        row = {"tick": self.tick, "resident": res_id, "at_post": "slack_off" in prompt,
                "action": parsed["action"], "intent": work_intent(parsed["action"], job),
                "format_ok": "ACTION" in raw.upper() or "动作" in raw, "say": parsed["say"], "raw": raw}
         self.log.write(json.dumps(row, ensure_ascii=False) + "\n")
