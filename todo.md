@@ -245,3 +245,10 @@ not the DB — an edited profile must bypass it.
 ## Session log (Wave 7)
 - S9: Linux, mock backend, 111 unit/API tests, headless Chromium (desktop + 390px; create, edit, goal, reset,
   retire). **Not run against a real model.** Test deps: `pip install --target /tmp/pydeps -r requirements.txt -r requirements-dev.txt`.
+
+## Wave 8 — Agent loop audit (bugs and latent traps)
+Method: read the loop, reproduce each suspect with a test, fix, push one by one; real-model ticks on
+`MiniCPM5-2B` (AMD, 4 req/min) with every raw reply logged. Key stays in the environment.
+
+## Session log (Wave 8)
+- S10: started. Baseline: 111/111 tests pass on Linux.
