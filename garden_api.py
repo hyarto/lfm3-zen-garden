@@ -194,7 +194,8 @@ def build_router(engine, db) -> APIRouter:
     @router.delete("/api/residents/{res_id}")
     def retire_resident(res_id: str):
         try:
-            engine.retire_resident(res_id)
+            with engine._step_lock:  # not while a tick is moving them and what they carry
+                engine.retire_resident(res_id)
         except KeyError:
             raise HTTPException(404, "Resident not found")
         except ValueError as e:

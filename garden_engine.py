@@ -313,6 +313,9 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
+VISION_TRIES = 3
+
+
 class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
@@ -902,7 +905,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             residents = self.db.list_residents()
             shift_events = self._settle_shifts(residents, zones_map, day, hh, tick, lang)
             if hh == 0 and mm == 0:
-                self._midnight_upkeep(residents)
+                self._midnight_upkeep(residents, day)
             on_duty = {r["id"] for r in residents if self.duty(r["id"], day, hh) == "on"}
             self._pin_illustrations(day, hh, tick)
             self._grow(day, tick, weather)
@@ -929,8 +932,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             text_residents = []
             text_prompts = []
             raw_replies: dict[str, str] = {}
-            vision_used_ids: set[str] = set()
-            vision_count = 0
+            seen_pictures: list[tuple[dict, dict]] = []
 
             for res in residents:
                 recent_ev = [
@@ -949,51 +951,57 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                         text_residents.append(res)
                         text_prompts.append(ask)
                         continue
-                prompt = self._build_resident_prompt(
-                    res, zones_map, residents, items, notices, recent_ev, mems, rels,
-                    day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
-                    iv=assessed[res["id"]],
-                )
-                hot = assessed[res["id"]]["hot"]
-                extra = "\n".join(l for l in self._extra_context(res, hh, tick, lang).split("\n")
-                                  if not intervention.mentions(l, hot)).strip("\n")
-                # added after the loop filter on purpose: the Gardener's goal is meant to repeat
-                extra = "\n".join(filter(None, (self._goal_prompt(res, lang == "zh"), extra)))
-                extra = extra + "\n" if extra else ""
-                outcome = self.db.get_kv(f"outcome:{res['id']}")
-                if outcome and tick - outcome["tick"] > 1:
-                    outcome = None
-                done = mind.recap(*("" if intervention.mentions(res.get(k, ""), hot) else res.get(k, "")
-                                    for k in ("last_action", "last_say")), outcome, lang == "zh")
-                if done:
-                    extra += done + "\n"
-                if extra:
-                    prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
-                        if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
+                def tick_prompt(v_item):
+                    prompt = self._build_resident_prompt(
+                        res, zones_map, residents, items, notices, recent_ev, mems, rels,
+                        day, t_str, phase, weather, cat_zone, lang, bell_recent, vision_item=v_item,
+                        iv=assessed[res["id"]],
+                    )
+                    hot = assessed[res["id"]]["hot"]
+                    extra = "\n".join(l for l in self._extra_context(res, hh, tick, lang).split("\n")
+                                      if not intervention.mentions(l, hot)).strip("\n")
+                    # added after the loop filter on purpose: the Gardener's goal is meant to repeat
+                    extra = "\n".join(filter(None, (self._goal_prompt(res, lang == "zh"), extra)))
+                    extra = extra + "\n" if extra else ""
+                    outcome = self.db.get_kv(f"outcome:{res['id']}")
+                    if outcome and tick - outcome["tick"] > 1:
+                        outcome = None
+                    done = mind.recap(*("" if intervention.mentions(res.get(k, ""), hot) else res.get(k, "")
+                                        for k in ("last_action", "last_say")), outcome, lang == "zh")
+                    if done:
+                        extra += done + "\n"
+                    if extra:
+                        prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
+                            if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
+                    if v_item is not None:
+                        if v_item["origin"] == "chronicle":  # real model: without this it only praises the scenery
+                            prompt += (f"\n这幅画画的是你和邻居们（{v_item['description']}）。别描述风景。"
+                                       "SAY 写你对自己被画成什么样的抱怨或夸奖，以“他们把我画”开头。"
+                                       "\nACTION 以 archive（收藏）或 leave 开头。" if lang == "zh" else
+                                       f"\nThis painting shows YOU and your neighbours ({v_item['description']}). "
+                                       "Do not describe the scenery. SAY must be your complaint or praise about how "
+                                       "you were drawn, starting with 'They drew'.\nStart ACTION with 'archive' or 'leave'.")
+                        elif v_item["zone_id"] == GALLERY_ZONE:
+                            prompt += ("\n画架上有新画片。在 ACTION 里写 archive（收藏）或 leave。" if lang == "zh" else
+                                       "\nJudge the pinned picture: invent a backstory, and start ACTION with 'archive' or 'leave'.")
+                    return prompt
+
                 if v_item is not None:
-                    if v_item["origin"] == "chronicle":  # real model: without this it only praises the scenery
-                        prompt += (f"\n这幅画画的是你和邻居们（{v_item['description']}）。别描述风景。"
-                                   "SAY 写你对自己被画成什么样的抱怨或夸奖，以“他们把我画”开头。"
-                                   "\nACTION 以 archive（收藏）或 leave 开头。" if lang == "zh" else
-                                   f"\nThis painting shows YOU and your neighbours ({v_item['description']}). "
-                                   "Do not describe the scenery. SAY must be your complaint or praise about how "
-                                   "you were drawn, starting with 'They drew'.\nStart ACTION with 'archive' or 'leave'.")
-                    elif v_item["zone_id"] == GALLERY_ZONE:
-                        prompt += ("\n画架上有新画片。在 ACTION 里写 archive（收藏）或 leave。" if lang == "zh" else
-                                   "\nJudge the pinned picture: invent a backstory, and start ACTION with 'archive' or 'leave'.")
-                    txt = self._think_or_fast(
-                        lambda think, n: self.runner.generate_vision(
-                            prompt, v_item["image_path"], max_tokens=n, temp=0.8, enable_thinking=think)[0],
-                        fast_tokens=120)
-                    pr_v = parse_resident_reply(txt, valid_zones, res["zone_id"])
-                    self._gallery_vote(v_item, res, pr_v["action"], pr_v["say"], day, tick)
-                    raw_replies[res["id"]] = txt
-                    vision_used_ids.add(res["id"])
-                    self.db.mark_item_inspected(v_item["id"], res["id"])
-                    vision_count += 1
-                else:
-                    text_residents.append(res)
-                    text_prompts.append(prompt)
+                    try:
+                        txt = self._think_or_fast(
+                            lambda think, n: self.runner.generate_vision(
+                                tick_prompt(v_item), v_item["image_path"], max_tokens=n, temp=0.8,
+                                enable_thinking=think)[0],
+                            fast_tokens=120)
+                    except Exception as e:  # unreadable picture or a text-only backend: carry on without it
+                        print(f"[zen-garden] vision failed for item {v_item['id']}: {e}", flush=True)
+                        self._vision_failed(v_item, res)
+                    else:
+                        raw_replies[res["id"]] = txt
+                        seen_pictures.append((v_item, res))
+                        continue
+                text_residents.append(res)
+                text_prompts.append(tick_prompt(None))
 
             batch_stats = {"wall_s": 0.0, "tps": 0.0}
             if text_prompts:
@@ -1003,11 +1011,26 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 for res, txt in zip(text_residents, texts):
                     raw_replies[res["id"]] = txt
 
+            # generation can take a long time: the Gardener may have changed the world meanwhile
+            zones_map = {z["id"]: z for z in self.db.list_zones()}
+            items = self.db.list_items()
+            for v_item, res in seen_pictures:
+                pr_v = parse_resident_reply(raw_replies[res["id"]], valid_zones, res["zone_id"])
+                self._gallery_vote(v_item, res, pr_v["action"], pr_v["say"], day, tick)
+                self.db.mark_item_inspected(v_item["id"], res["id"])
+            vision_used_ids = {res["id"] for _, res in seen_pictures}
+            vision_count = len(seen_pictures)
+            # no reply (that one request failed): no turn, they stay as they are
+            actors = [r for r in residents if raw_replies.get(r["id"], "").strip()]
+
             # Parse all replies & compute new zone groupings
             parsed_map = {}
             residents_by_zone: dict[str, list[dict]] = {z: [] for z in valid_zones}
             for res in residents:
-                pr = parse_resident_reply(raw_replies.get(res["id"], ""), valid_zones, res["zone_id"])
+                if res not in actors:
+                    residents_by_zone[res["zone_id"]].append(res)
+            for res in actors:
+                pr = parse_resident_reply(raw_replies[res["id"]], valid_zones, res["zone_id"])
                 pr["work"] = self._plan_work(res, pr, day, hh)
                 goal = self.active_goal(res["id"])
                 busy_here = bool(goal and goal["action"]) and self._goal_zone(goal) in ("", res["zone_id"])
@@ -1020,7 +1043,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 residents_by_zone[pr["target_zone"]].append(res)
 
             step_events = list(shift_events)
-            for res in residents:
+            for res in actors:
                 pr = parsed_map[res["id"]]
                 old_z = res["zone_id"]
                 new_z = pr["target_zone"]
@@ -1086,8 +1109,10 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             self._spread_gossip(step_events, residents, day, lang)
             self._check_repetition(tick)
             self.db.set_kv("tick", tick)
-            step_events += self._conversation(list(step_events), lang)
-            step_events += self._advance_mystery(list(step_events), day, hh, tick, lang)
+            # extras after the tick is committed: a failure here must not lose the tick or the chronicle
+            step_events += self._optional("conversation", lambda: self._conversation(list(step_events), lang))
+            step_events += self._optional(
+                "mystery", lambda: self._advance_mystery(list(step_events), day, hh, tick, lang))
             self._periodic_vision(tick, phase, weather, cat_zone, os.path.dirname(os.path.abspath(self.db.db_path)))
             if hh == 0 and mm == 0:
                 self._expire_visitors(day, tick)
@@ -1138,6 +1163,21 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                     "zh": f"刚才没做成：“{action[:40]}”只能在{z['name_zh']}（{home}）做，先 MOVE 过去",
                 })
                 return
+
+    def _optional(self, what: str, step) -> list:
+        try:
+            return step()
+        except Exception as e:
+            print(f"[zen-garden] {what} skipped: {e}", flush=True)
+            return []
+
+    def _vision_failed(self, item: dict, res: dict):
+        """After VISION_TRIES failures (from anyone) a resident who meets the picture gives up on it."""
+        key = f"visfail:{item['id']}"
+        fails = int(self.db.get_kv(key, 0)) + 1
+        self.db.set_kv(key, fails)
+        if fails >= VISION_TRIES:
+            self.db.mark_item_inspected(item["id"], res["id"])
 
     def _think_or_fast(self, gen, fast_tokens: int) -> str:
         """High-salience moment: try thinking mode, fall back if the answer never arrived."""
@@ -1279,7 +1319,8 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             target_res.append(res)
 
         if prompts and reflect:
-            texts, _ = self.runner.generate_batch_text(prompts, max_tokens=60, temp=0.7, enable_thinking=False)
+            texts = self._optional("reflection", lambda: self.runner.generate_batch_text(
+                prompts, max_tokens=60, temp=0.7, enable_thinking=False)[0])
             for res, txt in zip(target_res, texts):
                 clean = _clean_line(txt.splitlines()[0] if txt else "")
                 if clean:
@@ -1308,6 +1349,8 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             raw = self._think_or_fast(
                 lambda think, n: (self.runner.generate_batch_text([cp], max_tokens=n, temp=0.75, enable_thinking=think)[0] or [""])[0],
                 fast_tokens=160)
+            if not raw.strip():
+                return
             hl, sm, pm = f"Day {finished_day} in the Zen Garden", "", ""
             for ln in raw.splitlines():
                 ln = ln.strip()

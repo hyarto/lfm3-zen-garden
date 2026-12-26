@@ -428,7 +428,10 @@ class WorkMixin:
             events.append(ev)
         return events
 
-    def _midnight_upkeep(self, residents: list[dict]):
+    def _midnight_upkeep(self, residents: list[dict], day: int):
+        if self.db.get_kv("upkeep_day") == day:  # a failed tick is retried: charge once
+            return
+        self.db.set_kv("upkeep_day", day)
         for res in residents:
             if res["id"] in JOBS:
                 self._save_work(res["id"], daily_upkeep(self.work_state(res["id"])))

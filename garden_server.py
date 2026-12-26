@@ -5,6 +5,7 @@ Exposes live garden state, timeline events, resident inspector, Gardener interve
 change weather, ring bell, pin note, toggle language/speed, manual step, chronicle + TTS preview).
 """
 import base64
+import io
 import json
 import os
 import time
@@ -15,6 +16,7 @@ from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 from pydantic import BaseModel
 
 from cluster import Barometer
@@ -213,6 +215,10 @@ async def gardener_drop_photo(
     raw = await file.read()
     if not raw or len(raw) > 15 * 1024 * 1024:
         raise HTTPException(400, "Empty or oversized image")
+    try:
+        Image.open(io.BytesIO(raw)).verify()
+    except Exception:
+        raise HTTPException(400, "Not a readable image")
     ext = os.path.splitext(file.filename or "photo.png")[1].lower()
     if ext not in (".png", ".jpg", ".jpeg", ".webp"):
         ext = ".png"

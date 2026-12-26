@@ -164,8 +164,21 @@ class OpenAIRunner:
         if not prompts:
             return [], {"wall_s": 0.0, "tps": 0.0}
         t0 = time.time()
+        errors: list[Exception] = []
+
+        def one(prompt):
+            try:
+                return self._chat(prompt, max_tokens, temp, top_p)
+            except Exception as e:  # one lost reply must not throw away the others
+                errors.append(e)
+                return ""
+
         with ThreadPoolExecutor(max_workers=min(6, len(prompts))) as ex:
-            texts = list(ex.map(lambda p: self._chat(p, max_tokens, temp, top_p), prompts))
+            texts = list(ex.map(one, prompts))
+        if len(errors) == len(prompts):
+            raise errors[0]
+        if errors:
+            print(f"[zen-garden] {len(errors)}/{len(prompts)} requests failed: {errors[0]}", flush=True)
         dt = round(time.time() - t0, 2)
         self.loaded = True
         self.stats["batches"] += 1
