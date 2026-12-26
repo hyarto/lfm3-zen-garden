@@ -2,7 +2,7 @@
 import unittest
 
 from helpers import make_engine
-from garden_engine import action_is, parse_resident_reply
+from garden_engine import action_is, parse_chronicle, parse_resident_reply
 
 ZONES = {"sand_court", "koi_pond", "tea_pavilion"}
 
@@ -63,6 +63,17 @@ class DropWordsTest(unittest.TestCase):
             self.assertFalse(action_is("drop", text), text)
         for text in ("drop:Stone", "place the stone down", "put down the ladle", "放下石子"):
             self.assertTrue(action_is("drop", text), text)
+
+
+class ChronicleShapeTest(unittest.TestCase):
+    def test_poem_on_the_lines_below_its_label(self):
+        parts = parse_chronicle("**HEADLINE:** 茶\nSUMMARY: 一。\n二。\nPOEM: \n茶凉了就泡，\n数数沙里的水，\n闲话随风散。")
+        self.assertEqual(parts["HEADLINE"], ["茶"])
+        self.assertEqual(parts["SUMMARY"], ["一。", "二。"])
+        self.assertEqual(" / ".join(parts["POEM"]), "茶凉了就泡， / 数数沙里的水， / 闲话随风散。")
+
+    def test_one_line_poem_is_unchanged(self):
+        self.assertEqual(parse_chronicle("POEM: a / b / c")["POEM"], ["a / b / c"])
 
 
 if __name__ == "__main__":

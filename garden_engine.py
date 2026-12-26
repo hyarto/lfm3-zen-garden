@@ -321,6 +321,18 @@ def filled_in(text: str) -> str:
     return "" if text.lower() in _PLACEHOLDERS else text
 
 
+def parse_chronicle(raw: str) -> dict[str, list[str]]:
+    """Lines under each of HEADLINE / SUMMARY / POEM. Real models put the poem on the lines below its label."""
+    parts, key = {"HEADLINE": [], "SUMMARY": [], "POEM": []}, None
+    for line in (raw or "").splitlines():
+        line = _DECOR.sub("", line).strip()
+        if m := re.match(r"^(HEADLINE|SUMMARY|POEM)\s*[:：]\s*(.*)$", line, re.I):
+            key, line = m.group(1).upper(), m.group(2)
+        if key and (text := _clean_line(line).strip(" /")):
+            parts[key].append(text)
+    return parts
+
+
 VISION_TRIES = 3
 
 
@@ -1373,15 +1385,10 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 fast_tokens=160)
             if not raw.strip():
                 return
-            hl, sm, pm = f"Day {finished_day} in the Zen Garden", "", ""
-            for ln in raw.splitlines():
-                ln = ln.strip()
-                if re.match(r"^HEADLINE\s*[:：]", ln, re.I):
-                    hl = _clean_line(re.split(r"[:：]", ln, 1)[1])
-                elif re.match(r"^SUMMARY\s*[:：]", ln, re.I):
-                    sm = _clean_line(re.split(r"[:：]", ln, 1)[1])
-                elif re.match(r"^POEM\s*[:：]", ln, re.I):
-                    pm = _clean_line(re.split(r"[:：]", ln, 1)[1])
+            parts = parse_chronicle(raw)
+            hl = parts["HEADLINE"][0] if parts["HEADLINE"] else f"Day {finished_day} in the Zen Garden"
+            sm = " ".join(parts["SUMMARY"])
+            pm = " / ".join(parts["POEM"])
             if not sm:
                 sm = raw[:300]
             self.db.save_chronicle(finished_day, hl, sm, pm)
