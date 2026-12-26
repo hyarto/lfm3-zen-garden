@@ -2,7 +2,11 @@
 import random
 import unittest
 
+from helpers import make_engine  # puts the project root on sys.path
 import agent_mind as mind
+import loop_score
+import maps
+import world_rules
 from helpers import make_engine
 from engine_social import _one_line
 
@@ -42,6 +46,22 @@ class HygieneTest(unittest.TestCase):
         event = engine.whisper("shuyu", "hello", gift="Acorn")
         self.assertEqual(event["say"], "")
         self.assertEqual(sum(i["name"] == "Acorn" for i in engine.db.list_items()), 1)
+
+
+class ChineseMenuTest(unittest.TestCase):
+    def test_every_map_label_counts_as_the_offered_action(self):
+        for en, zh in maps.ZONE_ACTIONS.values():
+            for action_id, label in zip(en.split(", "), zh.split(", ")):
+                got = loop_score.action_key({"action_type": "observe", "action_detail": label})
+                self.assertEqual(got, world_rules.offered_key(action_id), label)
+
+    def test_chinese_pins_are_signed_in_chinese(self):
+        engine = make_engine()
+        engine.set_lang("zh")
+        res = engine.find_resident("moqian")
+        zones = {z["id"]: z for z in engine.db.list_zones()}
+        engine._apply_action(res, res["zone_id"], "pin_note: 勺子丢了", "", zones, [], {}, 1, 1)
+        self.assertEqual(engine.db.list_notices(1)[0]["author"], "墨签")
 
 
 if __name__ == "__main__":

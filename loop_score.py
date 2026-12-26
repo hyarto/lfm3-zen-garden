@@ -10,6 +10,7 @@ Score 0 = all fresh, 1 = fully looping.  Pure Python, no model calls.
 """
 import re
 
+import maps
 from agent_mind import tokens
 
 WINDOW = 6
@@ -27,6 +28,10 @@ _ZH_ACTIONS = {
     "观云": "watch sky", "观雨": "watch sky", "打盹": "nap", "伸懒腰": "stretch", "看画": "study picture",
     "评画": "critique", "写生": "sketch", "细看": "inspect", "读告示": "read notes",
 }
+# the town and mountain menus: take their labels from maps.py so a new place cannot be forgotten
+for _en, _zh in maps.ZONE_ACTIONS.values():
+    for _id, _label in zip(_en.split(", "), _zh.split(", ")):
+        _ZH_ACTIONS.setdefault(_label, " ".join(_id.split("_")[:2]))
 
 
 def stem(word: str) -> str:

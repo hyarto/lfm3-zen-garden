@@ -351,8 +351,11 @@ class WorkMixin:
             shift[choice] += 1
             kind, mood = ("slack_off", "amused") if choice == "slack" else ("nap_on_job", "drowsy")
             if choice == "slack":
-                what = (action or "").replace("_", " ")[:60]
-                detail = f"摸鱼：{what}" if zh else f"slacked off: {what}"
+                what = (action or "").replace("_", " ").strip()[:60]
+                if re.fullmatch(r"(?:slack(?:ed|ing)?(?: off)?|摸鱼)?(?:[(（]摸鱼[)）])?", what, re.I):
+                    detail = "摸鱼" if zh else "slacked off"  # just the menu id: nothing more to say
+                else:
+                    detail = f"摸鱼：{what}" if zh else f"slacked off: {what}"
             else:
                 detail = "躲起来打了个盹" if zh else "sneaked a nap"
             if res["zone_id"] == job["zone"] and self.rng.random() < CATCH_CHANCE:

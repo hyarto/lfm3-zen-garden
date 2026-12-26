@@ -749,7 +749,9 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 hour = sim_clock(tick)[1]
                 self.db.execute("INSERT OR IGNORE INTO rituals VALUES(?,?,?,?,?)",
                                 (name, target_zone, hour, res["name_en"], tick))
-                self.db.add_notice(res["name_en"], f"New ritual: {name}, daily around {hour:02d}:00.", sim_day=day, tick=tick)
+                zh = self.db.get_kv("lang", "en") == "zh"
+                self.db.add_notice(res["name_zh" if zh else "name_en"], f"新仪式：{name}，每天 {hour:02d}:00 左右。" if zh else
+                                   f"New ritual: {name}, daily around {hour:02d}:00.", sim_day=day, tick=tick)
                 act_type, mood = "start_ritual", "inspired"
         elif walking:
             act_type = "walk"
@@ -764,7 +766,8 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             if note_txt and mind.is_echo(note_txt[:220], [n["content"] for n in self.db.list_notices(limit=6)]):
                 act_type, act_detail = "read_notes", "found that note already pinned"
             elif note_txt:
-                self.db.add_notice(res["name_en"], note_txt, sim_day=day, tick=tick)
+                author = res["name_zh" if self.db.get_kv("lang", "en") == "zh" else "name_en"]
+                self.db.add_notice(author, note_txt, sim_day=day, tick=tick)
                 act_type = "pin_note"
                 act_detail = f"pinned note: {note_txt[:80]}"
                 mood = "amused"
@@ -1252,9 +1255,11 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
         done = p["progress"] + 1
         self.db.execute("UPDATE projects SET progress=? WHERE resident_id=?", (done, res["id"]))
         if done == mind.PROJECT_GOAL:
-            self.db.add_notice(res["name_en"], f"Project complete: {p['title_en']}!", sim_day=day, tick=tick)
-            self.db.add_memory(res["id"], day, f"I finally managed to {p['title_en'].lower()}.",
-                               kind="milestone", salience=1.0)
+            zh = self.db.get_kv("lang", "en") == "zh"
+            self.db.add_notice(res["name_zh" if zh else "name_en"], f"心愿达成：{p['title_zh']}！" if zh else
+                               f"Project complete: {p['title_en']}!", sim_day=day, tick=tick)
+            self.db.add_memory(res["id"], day, f"我终于做到了：{p['title_zh']}。" if zh else
+                               f"I finally managed to {p['title_en'].lower()}.", kind="milestone", salience=1.0)
 
     def _extra_context(self, res: dict, hh: int, tick: int, lang: str) -> str:
         zh = lang == "zh"
