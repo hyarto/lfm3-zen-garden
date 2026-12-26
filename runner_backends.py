@@ -5,6 +5,9 @@ ZEN_BACKEND=mlx    (default) LFM3-VL-2B on Apple Silicon via model_runner.LFMRun
 ZEN_BACKEND=mock   deterministic-ish offline generator (Linux / CI / UI work, no weights)
 ZEN_BACKEND=openai any OpenAI-compatible /v1/chat/completions server
                    (OPENAI_BASE_URL, OPENAI_API_KEY, ZEN_REMOTE_MODEL)
+                   ZEN_REMOTE_EXTRA_BODY: JSON merged into every request, e.g. to stop a
+                   reasoning model spending the token budget on thinking:
+                   {"chat_template_kwargs": {"enable_thinking": false}}
 
 All backends expose: loaded, stats, model_name, load_model(),
 generate_batch_text(prompts, ...) and generate_vision(prompt, image_path, ...).
@@ -16,6 +19,7 @@ import os
 import random
 import re
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -91,27 +95,43 @@ class MockRunner:
 class OpenAIRunner:
     """OpenAI-compatible remote backend (A/B arena, or non-Mac hosts)."""
 
-    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 0):
+    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 0,
+                 extra_body: dict | None = None, retries: int = 3, backoff: float = 2.0):
         self.base_url = base_url.rstrip("/")
         self.model_name = model
         self.api_key = api_key
         self.timeout = timeout or float(os.environ.get("ZEN_REMOTE_TIMEOUT", "90"))
+        self.extra_body = extra_body or {}
+        self.retries, self.backoff = retries, backoff
         self.loaded = False
         self.stats = _new_stats()
 
     def load_model(self):
         self.loaded = True
 
+    def _post(self, req) -> dict:
+        """One request; rate limits, gateway errors and dropped connections are retried."""
+        for attempt in range(self.retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode())
+            except urllib.error.HTTPError as e:
+                if attempt == self.retries or (e.code != 429 and e.code < 500):
+                    raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                if attempt == self.retries:
+                    raise
+            time.sleep(self.backoff * (attempt + 1))
+
     def _chat(self, content, max_tokens, temp, top_p) -> str:
         body = {"model": self.model_name, "messages": [{"role": "user", "content": content}],
-                "max_tokens": max_tokens, "temperature": temp, "top_p": top_p}
+                "max_tokens": max_tokens, "temperature": temp, "top_p": top_p, **self.extra_body}
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         req = urllib.request.Request(f"{self.base_url}/chat/completions",
                                      data=json.dumps(body).encode(), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            out = json.loads(r.read().decode())
+        out = self._post(req)
         text = out["choices"][0]["message"].get("content") or ""
         return text.split("</think>", 1)[-1].strip()
 
@@ -148,6 +168,7 @@ def create_runner(model_path: str, backend: str = ""):
             os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:8000/v1"),
             os.environ.get("ZEN_REMOTE_MODEL", "local-model"),
             os.environ.get("OPENAI_API_KEY", ""),
+            extra_body=json.loads(os.environ.get("ZEN_REMOTE_EXTRA_BODY") or "{}"),
         )
     if backend == "mlx":
         from model_runner import LFMRunner  # imports MLX; Apple Silicon only

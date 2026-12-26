@@ -162,3 +162,11 @@ Task: several maps, workplaces, residents sometimes have a shift and may work, s
 - [x] W3-3 Engine + prompt + server API wiring, mock backend support, tests
 - [x] W3-4 UI: map tabs, new map art, work badges, 工作 tab with gardener orders
 - [ ] W3-5 Headless browser check, docs (README / AGENTS)
+
+## Wave 4 — Refine multi-map work (verified on a small remote model)
+Dev model: `MiniCPM5-2B` on the AMD cloud (OpenAI-compatible), a stand-in of similar strength; the owner re-tests on MLX later.
+Key comes from the environment only — **never commit it**.
+`ZEN_BACKEND=openai OPENAI_BASE_URL=https://developer.amd.com.cn/radeon/api/v1 ZEN_REMOTE_MODEL=MiniCPM5-2B`
+`OPENAI_API_KEY=… ZEN_REMOTE_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":false}}'` (without it the reply is all reasoning)
+Linux without venv: `pip install --break-system-packages --target /tmp/pydeps -r requirements.txt -r requirements-dev.txt; export PYTHONPATH=/tmp/pydeps`
+- [x] W4-1 openai backend: `ZEN_REMOTE_EXTRA_BODY`, retry on 429/5xx
