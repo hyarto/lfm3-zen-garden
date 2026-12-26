@@ -153,3 +153,12 @@ Mysteries/ecology (W2-4/5) add context lines and menu entries and are **not** in
 - [ ] [M4] Does the model ever pick craft_* / bind_book by itself? (brew/repair with parts at hand also crafts)
 - [ ] [M4] Chronicle critique on MLX 6-bit (checked on GGUF: comments start "They drew me…", but stay shallow and similar)
 - [ ] Place loop and move_rate got slightly worse; size the noise with a second seed before tuning
+
+
+## Wave 3 — Multi-map, workplaces and work choices
+Task: several maps, workplaces, residents sometimes have a shift and may work, slack (摸鱼), laze (偷懒) or not go, with consequences.
+- [ ] W3-1 `maps.py`: garden / town (山下町) / mountain (后山); zone→map is code, no DB migration
+- [ ] W3-2 `work.py`: jobs, shifts, turn classification, settlement (coins, reputation, warning, suspension, hunger)
+- [ ] W3-3 Engine + prompt + server API wiring, mock backend support, tests
+- [ ] W3-4 UI: map tabs, new map art, work badges, 工作 tab with gardener orders
+- [ ] W3-5 Headless browser check, docs (README / AGENTS)
