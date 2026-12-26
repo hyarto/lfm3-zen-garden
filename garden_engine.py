@@ -23,6 +23,7 @@ import loop_score
 import maps
 import work
 import world_rules
+from goals import GoalMixin
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
 from residents import RosterMixin
 from ecology import EcologyMixin, craft_intent
@@ -312,7 +313,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
+class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -578,7 +579,9 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
 
         # Summarize other zones briefly so resident knows where to wander
         job = JOBS.get(res["id"])
-        nearby = maps.offered_zones(list(zones_map.values()), res["zone_id"], (job["zone"],) if job else ())
+        goal = self.active_goal(res["id"])
+        extra_zones = ((job["zone"],) if job else ()) + ((self._goal_zone(goal),) if goal else ())
+        nearby = maps.offered_zones(list(zones_map.values()), res["zone_id"], extra_zones)
         zone_list_str = ", ".join(
             f"{z['id']}({z['name_zh'] if is_zh else z['name_en']})" for z in nearby
         )
@@ -614,7 +617,7 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
         if cur_z["id"] in ("tea_pavilion", "rain_veranda", "noticeboard") and self.rng.random() < 0.12:
             actions.append(("start_ritual:<name of a new garden ritual>", "start_ritual:<新仪式名>"))
         offers, replace = self._work_offers(res, day, int(t_str[:2]))
-        actions = offers if replace else offers + actions
+        actions = offers if replace else offers + self._goal_offer(res, cur_z["id"], actions)
         zone_actions_en = ", ".join(a[0] for a in actions)
         zone_actions_zh = ", ".join(a[1] for a in actions)
         visited = {e["zone_id"] for e in own[:12]} | {cur_z["id"]}
@@ -711,9 +714,12 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
         times, result, note = 0, "ok", ""
         if kind:
             times = self._times_done(res["id"], kind)
+            state, thirst = zones_map[target_zone]["state"], self.needs_for(res["id"])["thirst"]
+            wanted = self._goal_wants(res["id"], kind)
+            if wanted:  # physical limits (cold pot, wrong place) still apply
+                state, thirst = {**state, "koi_fed": False}, 1.0
             result, en, zh = world_rules.habituate(
-                kind, times, zones_map[target_zone]["state"], self.needs_for(res["id"])["thirst"],
-                target_zone, self.rng)
+                kind, 0 if wanted else times, state, thirst, target_zone, self.rng)
             note = zh if self.db.get_kv("lang", "en") == "zh" else en
             if result != "ok":
                 self.db.set_kv(f"outcome:{res['id']}", {"tick": tick, "en": en, "zh": zh})
@@ -951,6 +957,8 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
                 hot = assessed[res["id"]]["hot"]
                 extra = "\n".join(l for l in self._extra_context(res, hh, tick, lang).split("\n")
                                   if not intervention.mentions(l, hot)).strip("\n")
+                # added after the loop filter on purpose: the Gardener's goal is meant to repeat
+                extra = "\n".join(filter(None, (self._goal_prompt(res, lang == "zh"), extra)))
                 extra = extra + "\n" if extra else ""
                 outcome = self.db.get_kv(f"outcome:{res['id']}")
                 if outcome and tick - outcome["tick"] > 1:
@@ -1001,8 +1009,13 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
             for res in residents:
                 pr = parse_resident_reply(raw_replies.get(res["id"], ""), valid_zones, res["zone_id"])
                 pr["work"] = self._plan_work(res, pr, day, hh)
-                if assessed[res["id"]]["level"] >= 3 and pr["target_zone"] == res["zone_id"] and not pr["work"]:
+                goal = self.active_goal(res["id"])
+                busy_here = bool(goal and goal["action"]) and self._goal_zone(goal) in ("", res["zone_id"])
+                if (assessed[res["id"]]["level"] >= 3 and pr["target_zone"] == res["zone_id"] and not pr["work"]
+                        and not busy_here):
                     pr["target_zone"] = self._somewhere_new(res, valid_zones)
+                elif not pr["work"]:
+                    pr["target_zone"] = self._goal_walk(res, pr["target_zone"])
                 parsed_map[res["id"]] = pr
                 residents_by_zone[pr["target_zone"]].append(res)
 
@@ -1055,7 +1068,9 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
                 step_events.append(ev)
                 self.db.set_kv(f"needs:{res['id']}", world_rules.update_needs(
                     self.needs_for(res["id"]), act_type, times, old_z != new_z))
-                if not act_type.startswith(world_rules.FUTILE):
+                if self.active_goal(res["id"]):
+                    self._advance_goal(res, act_type, act_detail, old_z, new_z, day, tick)
+                elif not act_type.startswith(world_rules.FUTILE):
                     self._advance_project(res, loop_score.action_key(ev), day, tick)
                 self._record_outcome(res, new_z, pr["action"], act_type, zones_map, tick)
                 if act_type == "pick_up":
@@ -1189,9 +1204,11 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
     def _extra_context(self, res: dict, hh: int, tick: int, lang: str) -> str:
         zh = lang == "zh"
         day = sim_clock(tick)[0]
-        p = self.project_for(res["id"], day)
-        lines = [(f"你的近期心愿：{p['title_zh']}" if zh else f"Your current project: {p['title_en']}")
-                 + f" ({p['progress']}/{mind.PROJECT_GOAL})"]
+        lines = []
+        if not self.active_goal(res["id"]):  # a Gardener goal stands in for the resident's own project
+            p = self.project_for(res["id"], day)
+            lines.append((f"你的近期心愿：{p['title_zh']}" if zh else f"Your current project: {p['title_en']}")
+                         + f" ({p['progress']}/{mind.PROJECT_GOAL})")
         ev = self.db.get_kv("micro_event")
         if ev and tick - ev["tick"] <= 1 and ev["zone_id"] in ("", res["zone_id"]):
             lines.append(("突发小事：" + ev["zh"]) if zh else ("Just now: " + ev["en"]))
@@ -1341,6 +1358,7 @@ class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMix
             "chronicles": self.db.list_chronicles(limit=7),
             "relationships": self.db.list_relationships(),
             "projects": self.db.query("SELECT * FROM projects"),
+            "goals": self.db.query("SELECT * FROM goals WHERE status='active'"),
             "rituals": self.db.query("SELECT * FROM rituals"),
             "micro_event": self.db.get_kv("micro_event"),
             "props": self.props_state(),

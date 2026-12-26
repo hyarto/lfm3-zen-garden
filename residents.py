@@ -136,4 +136,5 @@ class RosterMixin:
             raise ValueError("The original residents cannot be removed")
         self.db.execute("UPDATE residents SET active=0 WHERE id=?", (res_id,))
         self.db.execute("UPDATE items SET holder_id='' WHERE holder_id=?", (res_id,))
+        self.db.execute("UPDATE goals SET status='dropped' WHERE resident_id=? AND status='active'", (res_id,))
         self.version += 1

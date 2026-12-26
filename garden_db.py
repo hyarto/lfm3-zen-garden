@@ -137,6 +137,19 @@ class GardenDB:
                     progress INTEGER NOT NULL DEFAULT 0,
                     start_day INTEGER NOT NULL DEFAULT 1
                 );
+                CREATE TABLE IF NOT EXISTS goals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    resident_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    purpose TEXT NOT NULL DEFAULT '',
+                    action TEXT NOT NULL DEFAULT '',
+                    zone_id TEXT NOT NULL DEFAULT '',
+                    target INTEGER NOT NULL DEFAULT 0,
+                    progress INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    start_day INTEGER NOT NULL DEFAULT 1,
+                    end_day INTEGER NOT NULL DEFAULT 0
+                );
                 CREATE TABLE IF NOT EXISTS item_votes (
                     item_id INTEGER NOT NULL,
                     resident_id TEXT NOT NULL,

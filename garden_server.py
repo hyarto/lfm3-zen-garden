@@ -106,6 +106,7 @@ def get_resident_detail(res_id: str):
         "memories": db.list_memories(res_id, limit=20),
         "relationships": db.list_relationships(res_id),
         "events": db.list_events(limit=30, resident_id=res_id),
+        "goals": engine.goal_history(res_id),
     }
 
 

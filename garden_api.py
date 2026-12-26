@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+import goals
 from garden_command import parse_command
 from garden_export import export_html, export_markdown
 
@@ -62,6 +63,18 @@ class ProfileReq(BaseModel):
     persona_zh: Optional[str] = None
     quirk_en: Optional[str] = None
     quirk_zh: Optional[str] = None
+
+
+class GoalReq(BaseModel):
+    title: str
+    purpose: str = ""
+    action: str = ""
+    zone_id: str = ""
+    target: int = 3
+
+
+class GoalFinishReq(BaseModel):
+    status: str = "done"
 
 
 async def sse_events(engine, is_disconnected, poll_s: float = 0.4):
@@ -165,6 +178,18 @@ def build_router(engine, db) -> APIRouter:
     @router.post("/api/residents/{res_id}/reset")
     def reset_resident(res_id: str):
         return {"ok": True, "resident": roster(lambda: engine.reset_resident(res_id))}
+
+    @router.get("/api/goal_options")
+    def goal_options():
+        return {"actions": goals.options()}
+
+    @router.post("/api/residents/{res_id}/goal")
+    def set_goal(res_id: str, req: GoalReq):
+        return {"ok": True, "goal": roster(lambda: engine.set_goal(res_id, **req.model_dump()))}
+
+    @router.post("/api/residents/{res_id}/goal/finish")
+    def finish_goal(res_id: str, req: GoalFinishReq):
+        return {"ok": True, "goal": roster(lambda: engine.finish_goal(res_id, req.status))}
 
     @router.delete("/api/residents/{res_id}")
     def retire_resident(res_id: str):

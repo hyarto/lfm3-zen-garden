@@ -60,6 +60,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(client.patch("/api/residents/nobody", json={}).status_code, 404)
         self.assertEqual(client.post("/api/residents/fengling/reset").json()["resident"]["role_zh"], "修铃闲人")
 
+    def test_goal_endpoints(self):
+        self.assertIn("feed_koi", [a["id"] for a in client.get("/api/goal_options").json()["actions"]])
+        url = "/api/residents/xingchi/goal"
+        r = client.post(url, json={"title": "Find the map", "action": "visit", "zone_id": "book_hut"})
+        self.assertEqual(r.json()["goal"]["status"], "active")
+        self.assertEqual(client.post(url, json={"title": ""}).status_code, 400)
+        self.assertEqual(client.get("/api/residents/xingchi").json()["goals"][0]["title"], "Find the map")
+        self.assertEqual(client.post(url + "/finish", json={"status": "dropped"}).json()["goal"]["status"], "dropped")
+
     def test_sse_emits_change(self):
         async def first():
             async def connected():

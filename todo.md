@@ -232,6 +232,6 @@ Plan (one commit + push each). Trap found: seed residents' prompt persona comes 
 not the DB — an edited profile must bypass it.
 - [x] W7-1 backend: edit profile (`residents.py`, `PATCH /api/residents/{id}`), edited persona reaches the prompt, tests
 - [x] W7-2 backend: create with the full profile (zh/en, role, quirk), unique names, tests
-- [ ] W7-3 backend: goals (`goals.py`, `goals` table, prompt line, progress counted by code), tests
+- [x] W7-3 backend: goals (`goals.py`, `goals` table, prompt line, progress counted by code), tests
 - [ ] W7-4 UI: `static/profile.js` in 居民档案 (edit / new resident / goals)
 - [ ] W7-5 headless browser check, docs (README / AGENTS)

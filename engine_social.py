@@ -136,6 +136,9 @@ class SocialMixin:
                       if lang == "zh" else
                       f"You are {res['name_en']}. Personality: {res['persona_en']}\n"
                       f"The Gardener whispers to you: \"{said}\"\nReply with ONE short spoken line.")
+            goal = self._goal_prompt(res, lang == "zh")
+            if goal:
+                prompt = goal + "\n" + prompt
             texts, _ = self.runner.generate_batch_text([prompt], max_tokens=60, temp=0.8, enable_thinking=False)
             reply = _one_line(texts[0] if texts else "", speaker_names(self.db.list_residents()))
             self.db.add_memory(res_id, sim_clock(tick)[0], f"The Gardener whispered: {said}"[:200],
