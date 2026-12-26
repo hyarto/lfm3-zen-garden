@@ -334,6 +334,7 @@ def parse_chronicle(raw: str) -> dict[str, list[str]]:
 
 
 VISION_TRIES = 3
+LOAD_RETRY_S = 30.0
 
 
 class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
@@ -432,11 +433,13 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
 
     def _loop(self):
         # Preload LFM3-VL-2B in background so server starts immediately
-        try:
-            self.runner.load_model()
-        except Exception as e:
-            print(f"[zen-garden] model load err: {e}", flush=True)
-            return
+        while not self._stop_ev.is_set():  # giving up would freeze the garden until a restart
+            try:
+                self.runner.load_model()
+                break
+            except Exception as e:
+                print(f"[zen-garden] model load err (will retry): {e}", flush=True)
+                self._stop_ev.wait(LOAD_RETRY_S)
         while not self._stop_ev.is_set():
             speed = self.db.get_kv("speed", "zen")
             interval = SPEED_INTERVALS.get(speed)

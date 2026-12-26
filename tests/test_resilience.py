@@ -1,6 +1,7 @@
 """The tick must survive a flaky or limited model backend."""
 import os
 import unittest
+from unittest import mock
 
 from fakes import png_bytes, serve
 from helpers import make_engine
@@ -141,6 +142,21 @@ class ResilienceTest(unittest.TestCase):
         for res in engine.db.list_residents():
             engine._gallery_vote(item, res, "archive", "nice", 1, 1)
         self.assertEqual(sum("voted into" in n["content"] for n in engine.db.list_notices(50)), 1)
+
+    def test_background_loop_retries_a_failed_model_load(self):
+        engine = make_engine()
+        engine.db.set_kv("speed", "paused")
+        calls = []
+
+        def load():
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("weights not there yet")
+            engine.stop_background()
+        engine.runner.load_model = load
+        with mock.patch("garden_engine.LOAD_RETRY_S", 0.01):
+            engine._loop()
+        self.assertEqual(len(calls), 2)
 
     def test_one_lost_reply_only_skips_that_resident(self):
         engine = make_engine()

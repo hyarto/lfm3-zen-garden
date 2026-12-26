@@ -9,6 +9,7 @@ import urllib.request
 
 import agent_mind as mind
 import intervention
+from residents import one_line
 from snapshot import render_zone
 
 GALLERY_ZONE = "gallery_easel"
@@ -130,6 +131,7 @@ class SocialMixin:
     # ---- gardener whisper
     def whisper(self, res_id: str, message: str, gift: str = "") -> dict:
         from garden_engine import sim_clock
+        message, gift = one_line(message), one_line(gift)  # prompts are line-based
         with self._step_lock:
             res = next((r for r in self.db.list_residents() if r["id"] == res_id), None)
             if res is None:
