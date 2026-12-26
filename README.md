@@ -90,6 +90,8 @@ The `mock` backend checks plumbing, not model quality: its emergence metrics are
 |---|---|---|
 | `ZEN_BACKEND` | `mlx` | `mlx`, `mock`, or `openai` |
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `ZEN_REMOTE_MODEL` | local | used by the `openai` backend |
+| `ZEN_REMOTE_EXTRA_BODY` | `{}` | JSON merged into each request, e.g. `{"chat_template_kwargs":{"enable_thinking":false}}` |
+| `ZEN_REMOTE_RPM` | `0` (off) | stay under a requests-per-minute quota; `Retry-After` on 429 is always honoured |
 | `ZEN_THINKING` | `0` | `1` = thinking mode for first-sight vision and the chronicle (verify on device) |
 | `ZEN_DIALOGUE_TURNS` | `2` | reply turns per conversation; `0` disables |
 | `ZEN_SNAPSHOT_EVERY` | `0` | every N ticks a resident looks at a rendered picture of its zone |
@@ -133,7 +135,9 @@ The six seed residents have jobs there. Guests and custom residents do not.
 | Fengling | Workshop | 13:00–16:00 |
 | Xingchi | Stargazing Terrace | 20:00–23:00 |
 
-Each has a shift on two days out of three. The model picks `go_to_work` / `skip_work`, then `work` / `slack_off` / `nap`.
+Each has a shift on two days out of three. On shift the model gets a short closed-choice question:
+away from the post `go_to_work` / `skip_work` / `play_hooky` (翘班), at the post `work` / `slack_off` / `nap`.
+Code adds one mood line (keen or tempted, from each resident's laziness, energy and hunger).
 Code decides what follows (numbers live at the top of `work.py`):
 
 | Shift verdict | Reputation | Pay (of 12) |
@@ -142,7 +146,7 @@ Code decides what follows (numbers live at the top of `work.py`):
 | slacker | −3 | 7 |
 | lazy (mostly napping) | −8 | 3 |
 | called off (`skip_work`) | −6 | 0 |
-| never showed up | −14, the boss pins a note | 0 |
+| played hooky / never arrived | −14, the boss pins a note | 0 |
 
 Hours actually worked are never paid below their share. An explicit `work` at the post beats a stray `MOVE`.
 

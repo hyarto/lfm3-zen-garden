@@ -1,0 +1,58 @@
+{
+  "model": "MiniCPM5-2B (AMD cloud), enable_thinking=false",
+  "note": "one run each, small samples; other/- = not a recognised choice",
+  "before_full_garden_prompt": {
+    "at_post": {
+      "other": 7,
+      "work": 3
+    },
+    "away": {
+      "work": 2,
+      "other": 14,
+      "go": 1
+    }
+  },
+  "after_closed_choice_en": {
+    "at_post": {
+      "lazy": 15,
+      "slack": 9,
+      "work": 10
+    },
+    "away": {
+      "go": 3,
+      "skip": 2,
+      "truant": 1
+    }
+  },
+  "after_run_verdicts": {
+    "lazy": 2,
+    "slacker": 1,
+    "skipped": 2,
+    "absent": 1
+  },
+  "ab_at_post_8_calls_each": {
+    "no_mood_line": {
+      "work": 1,
+      "slack": 2,
+      "lazy": 5
+    },
+    "ready_line": {
+      "work": 5,
+      "lazy": 3
+    },
+    "ready_line_new_nap_text": {
+      "work": 4,
+      "slack": 3,
+      "lazy": 1
+    },
+    "tempted_old_nap_text": {
+      "slack": 1,
+      "lazy": 7
+    },
+    "tempted_new_nap_text": {
+      "work": 1,
+      "slack": 2,
+      "lazy": 5
+    }
+  }
+}

@@ -50,7 +50,8 @@ ecology.py         — EcologyMixin: moss / lotus / leaves + crafting recipes
 cluster.py, feed.py — optional Cluster Sync barometer; .16 Feed postcards
 tests/fakes.py     — local HTTP stand-ins for the LAN services
 maps.py            — map list, town/mountain zones; zone→map is code (no DB column)
-work.py            — jobs, shifts, settlement (pure rules) + WorkMixin; work actions bypass habituation/loop checks
+work.py            — jobs, shifts, settlement (pure rules), the shift prompt + WorkMixin; work actions bypass habituation/loop checks
+eval_work.py       — real-model check of shift choices only (other turns are mocked to save quota)
 static/maps.js     — art + anchors for non-garden maps (load before scene.js); static/work.js — map bar, 工作 tab
 static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
 static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
@@ -90,6 +91,10 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 7. **Never tell a 2B model "don't repeat" when code can decide.** Repeats become `futile_<kind>` events; the
    world's reply goes to `outcome:<id>` only, never into `last_action` (neighbours would parrot it).
    New offered actions need an entry in `world_rules.offered_key` if they are not free-form `observe` actions.
+**Shift turns use their own prompt** (`WorkMixin.shift_prompt`): a closed list of ids, shuffled, plus one mood line
+chosen by code (ready / tempted). Do not fold it back into the garden prompt: there a 2B model ignored its shift.
+Every id in `AT_POST` / `AWAY` must be understood by `work_intent` (tested in `tests/test_work.py`).
+
 A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/art in `static/maps.js`.
    The prompt lists only the current map, one hub per other map and the workplace — keep it that way.
 
@@ -116,6 +121,15 @@ A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/
 - If either LAN node is offline, return a clean HTTP `502` on that specific endpoint and NEVER block or crash the core garden simulation.
 
 ---
+
+**Remote small model (no Mac)** — any OpenAI-compatible server; keys come from the environment, never from files in the repo:
+
+```bash
+export ZEN_BACKEND=openai OPENAI_BASE_URL=... OPENAI_API_KEY=... ZEN_REMOTE_MODEL=MiniCPM5-2B
+export ZEN_REMOTE_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":false}}'   # reasoning models
+export ZEN_REMOTE_RPM=4                                                            # if the quota is small
+python eval_work.py --calls 40 --backend openai --log /tmp/work.jsonl
+```
 
 Gate commits on the real test exit code: `set -o pipefail` if you pipe the test output
 (`unittest | tail && git push` pushes a red build).

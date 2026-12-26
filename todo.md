@@ -161,7 +161,7 @@ Task: several maps, workplaces, residents sometimes have a shift and may work, s
 - [x] W3-2 `work.py`: jobs, shifts, turn classification, settlement (coins, reputation, warning, suspension, hunger)
 - [x] W3-3 Engine + prompt + server API wiring, mock backend support, tests
 - [x] W3-4 UI: map tabs, new map art, work badges, 工作 tab with gardener orders
-- [ ] W3-5 Headless browser check, docs (README / AGENTS)
+- [x] W3-5 Headless browser check, docs (README / AGENTS)
 
 ## Wave 4 — Refine multi-map work (verified on a small remote model)
 Dev model: `MiniCPM5-2B` on the AMD cloud (OpenAI-compatible), a stand-in of similar strength; the owner re-tests on MLX later.
@@ -170,3 +170,18 @@ Key comes from the environment only — **never commit it**.
 `OPENAI_API_KEY=… ZEN_REMOTE_EXTRA_BODY='{"chat_template_kwargs":{"enable_thinking":false}}'` (without it the reply is all reasoning)
 Linux without venv: `pip install --break-system-packages --target /tmp/pydeps -r requirements.txt -r requirements-dev.txt; export PYTHONPATH=/tmp/pydeps`
 - [x] W4-1 openai backend: `ZEN_REMOTE_EXTRA_BODY`, retry on 429/5xx
+- [x] W4-2 `eval_work.py` (real model only on shift turns), `ZEN_REMOTE_RPM`, work metrics in `eval_emergence.py`
+- [x] W4-3 Shift turns get a closed-choice prompt; `play_hooky` added (before: 1 of 14 away turns chose to go to work)
+- [x] W4-4 Phone map bar, live shift status on 工作 cards, hooky badge
+- [x] W4-5 Fix: turning up after calling off was still paid 0
+- [x] W4-6 Mood line chosen by code, clearer nap cost, diligent = half the shift (numbers: `docs/work-eval.json`)
+
+### Open (next candidates)
+- [ ] [M4] `python eval_work.py --calls 40 --lang zh`: does LFM3-VL follow the closed list, and is the work/slack/nap mix similar?
+- [ ] [M4] One full day in the UI: verdict mix, suspension, hunger
+- [ ] A skip/hooky decision lasts the whole shift unless the resident wanders back or the Gardener urges; confirm it feels right
+- [ ] The AMD free quota (4 req/min) is too small to run the live garden: 6 residents = 1.5 min per tick
+
+## Session log (cont.)
+- S6: refined Wave 3/4 on `MiniCPM5-2B` (AMD). Linux, mock + real remote model, headless Chromium (desktop + 390px).
+  The model is a stand-in: nothing here has run on MLX yet.
