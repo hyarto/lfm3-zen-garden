@@ -45,6 +45,23 @@ class ResidentReq(BaseModel):
     color: str = "#facc15"
     zone_id: str = "tea_pavilion"
     visitor_days: int = 0
+    persona_zh: str = ""
+    role_zh: str = ""
+    quirk: str = ""
+    quirk_zh: str = ""
+
+
+class ProfileReq(BaseModel):
+    """Only the fields that are sent are changed."""
+    name_en: Optional[str] = None
+    name_zh: Optional[str] = None
+    role_en: Optional[str] = None
+    role_zh: Optional[str] = None
+    color: Optional[str] = None
+    persona_en: Optional[str] = None
+    persona_zh: Optional[str] = None
+    quirk_en: Optional[str] = None
+    quirk_zh: Optional[str] = None
 
 
 async def sse_events(engine, is_disconnected, poll_s: float = 0.4):
@@ -131,6 +148,23 @@ def build_router(engine, db) -> APIRouter:
             return {"ok": True, "resident": engine.create_resident(**req.model_dump())}
         except ValueError as e:
             raise HTTPException(400, str(e))
+
+    def roster(call):
+        try:
+            return call()
+        except KeyError:
+            raise HTTPException(404, "Resident not found")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @router.patch("/api/residents/{res_id}")
+    def update_resident(res_id: str, req: ProfileReq):
+        changes = req.model_dump(exclude_none=True)
+        return {"ok": True, "resident": roster(lambda: engine.update_resident(res_id, changes))}
+
+    @router.post("/api/residents/{res_id}/reset")
+    def reset_resident(res_id: str):
+        return {"ok": True, "resident": roster(lambda: engine.reset_resident(res_id))}
 
     @router.delete("/api/residents/{res_id}")
     def retire_resident(res_id: str):

@@ -1,11 +1,10 @@
 """
-Engine features layered on GardenEngine: conversation micro-loop, whispers, resident studio,
+Engine features layered on GardenEngine: conversation micro-loop, whispers,
 travelling visitors, gallery easel votes, self-snapshots and the sky mirror.
 """
 import io
 import os
 import re
-import uuid
 import urllib.request
 
 import agent_mind as mind
@@ -14,7 +13,6 @@ from snapshot import render_zone
 
 GALLERY_ZONE = "gallery_easel"
 VOTE_QUORUM = 3
-MAX_RESIDENTS = 10
 _SILENT = ("", "silent", "none", "(silent)", "沉默", "无", "-")
 
 
@@ -144,46 +142,7 @@ class SocialMixin:
                                kind="whisper", salience=0.9)
             return self._emit(res, reply, "whisper", f"Gardener: {said}"[:140])
 
-    # ---- resident studio
-    def create_resident(self, name: str, persona: str, role: str = "", name_zh: str = "",
-                        color: str = "#facc15", zone_id: str = "tea_pavilion", visitor_days: int = 0) -> dict:
-        from garden_engine import sim_clock
-        with self._step_lock:
-            if len(self.db.list_residents()) >= MAX_RESIDENTS:
-                raise ValueError(f"Garden is full ({MAX_RESIDENTS} residents)")
-            if zone_id not in {z["id"] for z in self.db.list_zones()}:
-                raise ValueError("Unknown zone")
-            if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-                raise ValueError("color must be #rrggbb")
-            rid = "guest_" + uuid.uuid4().hex[:6]
-            name, persona = name.strip()[:30], persona.strip()[:300]
-            if not name or not persona:
-                raise ValueError("name and persona required")
-            role = role.strip()[:40] or ("Traveller" if visitor_days else "Newcomer")
-            self.db.upsert_resident({
-                "id": rid, "name_en": name, "name_zh": name_zh.strip()[:30] or name,
-                "role_en": role, "role_zh": role, "color": color, "persona_en": persona, "persona_zh": persona,
-                "quirk_en": "Still learning the garden's habits.", "quirk_zh": "还在熟悉花园的规矩。",
-                "zone_id": zone_id})
-            tick = int(self.db.get_kv("tick", 0))
-            day = sim_clock(tick)[0]
-            leaves = day + min(14, visitor_days) if visitor_days > 0 else 0
-            self.db.execute("UPDATE residents SET is_custom=1, leaves_day=? WHERE id=?", (leaves, rid))
-            self.db.add_notice("Gardener", f"{name} has arrived in the garden.", sim_day=day, tick=tick)
-            self.version += 1
-            return next(r for r in self.db.list_residents() if r["id"] == rid)
-
-    def retire_resident(self, res_id: str, day: int = 0, tick: int = 0):
-        """Soft-delete custom residents only; history is kept."""
-        res = next((r for r in self.db.list_residents() if r["id"] == res_id), None)
-        if res is None:
-            raise KeyError(res_id)
-        if not res["is_custom"]:
-            raise ValueError("The original residents cannot be removed")
-        self.db.execute("UPDATE residents SET active=0 WHERE id=?", (res_id,))
-        self.db.execute("UPDATE items SET holder_id='' WHERE holder_id=?", (res_id,))
-        self.version += 1
-
+    # ---- travelling visitors (create / edit / retire live in residents.py)
     def _expire_visitors(self, day: int, tick: int):
         for r in self.db.list_residents():
             if r["leaves_day"] and day >= r["leaves_day"]:

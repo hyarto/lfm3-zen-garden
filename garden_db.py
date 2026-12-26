@@ -176,6 +176,7 @@ class GardenDB:
             self._add_column("residents", "active", "INTEGER NOT NULL DEFAULT 1")
             self._add_column("residents", "is_custom", "INTEGER NOT NULL DEFAULT 0")
             self._add_column("residents", "leaves_day", "INTEGER NOT NULL DEFAULT 0")
+            self._add_column("residents", "persona_edited", "INTEGER NOT NULL DEFAULT 0")
             self._add_column("chronicles", "image_path", "TEXT NOT NULL DEFAULT ''")
             self.conn.commit()
 

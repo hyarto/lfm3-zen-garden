@@ -59,8 +59,9 @@ FACETS = {
 
 
 def persona(res: dict, zh: bool, tick: int, hot: set) -> str:
-    """One facet at a time, never one about the looped topic. Guests keep their own persona."""
-    entry = FACETS.get(res["id"])
+    """One facet at a time, never one about the looped topic. Guests and edited profiles keep their own persona."""
+    edited = res.get("persona_edited", 0) & (2 if zh else 1)  # residents.EDITED_ZH / EDITED_EN
+    entry = None if edited else FACETS.get(res["id"])
     if not entry:
         return res["persona_zh" if zh else "persona_en"]
     base, facets = entry

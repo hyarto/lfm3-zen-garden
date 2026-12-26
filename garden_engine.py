@@ -24,6 +24,7 @@ import maps
 import work
 import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
+from residents import RosterMixin
 from ecology import EcologyMixin, craft_intent
 from garden_db import GardenDB
 from mysteries import MysteryMixin
@@ -311,7 +312,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
+class GardenEngine(RosterMixin, SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -622,7 +623,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixi
         need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh, cur_z["state"])
         need_str = ("\n" + ("；" if is_zh else ". ").join(need_lines)) if need_lines else ""
 
-        show_quirk = self.rng.random() < mind.QUIRK_CHANCE and not intervention.mentions(res["quirk_zh" if is_zh else "quirk_en"], hot)
+        show_quirk = bool(res["quirk_zh" if is_zh else "quirk_en"]) and self.rng.random() < mind.QUIRK_CHANCE and not intervention.mentions(res["quirk_zh" if is_zh else "quirk_en"], hot)
         if is_zh:
             vision_hint = (
                 f"\n你眼前正放着园丁留下的图片物件「{vision_item['name']}」，请结合你看到的真实画面做出反应！"
@@ -1167,7 +1168,10 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixi
         # a finished project is shown for the rest of its first day, then the next one starts
         if old and day - old["start_day"] < (1 if old["progress"] >= mind.PROJECT_GOAL else mind.PROJECT_DAYS):
             return old
-        en, zh, act = mind.new_project(res_id, old["title_en"] if old else "")
+        who = self.db.query("SELECT persona_edited FROM residents WHERE id=?", (res_id,))
+        # a rewritten character gets neutral projects, not the ones written for the old persona
+        key = "" if who and who[0]["persona_edited"] else res_id
+        en, zh, act = mind.new_project(key, old["title_en"] if old else "")
         self.db.execute("INSERT OR REPLACE INTO projects VALUES(?,?,?,?,0,?)", (res_id, en, zh, act, day))
         return self.db.query("SELECT * FROM projects WHERE resident_id=?", (res_id,))[0]
 

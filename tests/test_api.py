@@ -53,6 +53,13 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(client.delete(f"/api/residents/{rid}").status_code, 200)
         self.assertEqual(client.delete("/api/residents/shuyu").status_code, 400)
 
+    def test_edit_profile(self):
+        r = client.patch("/api/residents/fengling", json={"role_zh": "钟表匠"})
+        self.assertEqual((r.status_code, r.json()["resident"]["role_zh"]), (200, "钟表匠"))
+        self.assertEqual(client.patch("/api/residents/fengling", json={"color": "x"}).status_code, 400)
+        self.assertEqual(client.patch("/api/residents/nobody", json={}).status_code, 404)
+        self.assertEqual(client.post("/api/residents/fengling/reset").json()["resident"]["role_zh"], "修铃闲人")
+
     def test_sse_emits_change(self):
         async def first():
             async def connected():
