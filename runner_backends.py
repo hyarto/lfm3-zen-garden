@@ -8,6 +8,8 @@ ZEN_BACKEND=openai any OpenAI-compatible /v1/chat/completions server
                    ZEN_REMOTE_EXTRA_BODY: JSON merged into every request, e.g. to stop a
                    reasoning model spending the token budget on thinking:
                    {"chat_template_kwargs": {"enable_thinking": false}}
+                   ZEN_REMOTE_RPM: stay under a requests-per-minute quota (0 = no pacing).
+                   A 429 with Retry-After is always waited out.
 
 All backends expose: loaded, stats, model_name, load_model(),
 generate_batch_text(prompts, ...) and generate_vision(prompt, image_path, ...).
@@ -18,6 +20,7 @@ import mimetypes
 import os
 import random
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -96,32 +99,54 @@ class OpenAIRunner:
     """OpenAI-compatible remote backend (A/B arena, or non-Mac hosts)."""
 
     def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 0,
-                 extra_body: dict | None = None, retries: int = 3, backoff: float = 2.0):
+                 extra_body: dict | None = None, retries: int = 3, backoff: float = 2.0, rpm: int = 0):
         self.base_url = base_url.rstrip("/")
         self.model_name = model
         self.api_key = api_key
         self.timeout = timeout or float(os.environ.get("ZEN_REMOTE_TIMEOUT", "90"))
         self.extra_body = extra_body or {}
         self.retries, self.backoff = retries, backoff
+        self.rpm = rpm
+        self._sent: list[float] = []
+        self._pace_lock = threading.Lock()
         self.loaded = False
         self.stats = _new_stats()
 
     def load_model(self):
         self.loaded = True
 
+    def _pace(self):
+        """Sliding one-minute window shared by all threads."""
+        if self.rpm <= 0:
+            return
+        with self._pace_lock:
+            while True:
+                now = time.monotonic()
+                self._sent = [t for t in self._sent if now - t < 60]
+                if len(self._sent) < self.rpm:
+                    self._sent.append(now)
+                    return
+                time.sleep(60.5 - (now - self._sent[0]))
+
     def _post(self, req) -> dict:
         """One request; rate limits, gateway errors and dropped connections are retried."""
         for attempt in range(self.retries + 1):
+            wait = self.backoff * (attempt + 1)
+            self._pace()
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     return json.loads(r.read().decode())
             except urllib.error.HTTPError as e:
                 if attempt == self.retries or (e.code != 429 and e.code < 500):
                     raise
+                try:  # the server knows when the quota window reopens
+                    wait = max(wait, min(65.0, float(e.headers.get("Retry-After"))) + 1) if wait else 0
+                except (TypeError, ValueError):
+                    pass
             except (urllib.error.URLError, TimeoutError, ConnectionError):
                 if attempt == self.retries:
                     raise
-            time.sleep(self.backoff * (attempt + 1))
+            time.sleep(wait)
 
     def _chat(self, content, max_tokens, temp, top_p) -> str:
         body = {"model": self.model_name, "messages": [{"role": "user", "content": content}],
@@ -169,6 +194,7 @@ def create_runner(model_path: str, backend: str = ""):
             os.environ.get("ZEN_REMOTE_MODEL", "local-model"),
             os.environ.get("OPENAI_API_KEY", ""),
             extra_body=json.loads(os.environ.get("ZEN_REMOTE_EXTRA_BODY") or "{}"),
+            rpm=int(os.environ.get("ZEN_REMOTE_RPM") or 0),
         )
     if backend == "mlx":
         from model_runner import LFMRunner  # imports MLX; Apple Silicon only

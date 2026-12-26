@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+import maps
 from garden_db import GardenDB
 from garden_engine import GardenEngine
 from loop_score import score_events
@@ -48,8 +49,26 @@ def compute_metrics(events: list[dict], memories: list[dict]) -> dict:
     }
 
 
+WORK_ACTIONS = ("work", "slack_off", "nap_on_job", "commute", "skip_work")
+
+
+def work_metrics(events: list[dict], log: list[dict]) -> dict:
+    """What residents chose about their jobs, and how the finished shifts were judged."""
+    choices = collections.Counter(e["action_type"] for e in events if e["action_type"] in WORK_ACTIONS)
+    return {
+        "choices": {k: choices[k] for k in WORK_ACTIONS},
+        "shifts": len(log),
+        "verdicts": dict(collections.Counter(r["verdict"] for r in log)),
+        "coins_paid": sum(r["pay"] for r in log),
+        "maps_visited": sorted({maps.map_of(e["zone_id"]) for e in events if e["zone_id"]}),
+    }
+
+
 def read_metrics(db: GardenDB) -> dict:
-    return compute_metrics(db.query("SELECT * FROM events ORDER BY id"), db.query("SELECT * FROM memories"))
+    events = db.query("SELECT * FROM events ORDER BY id")
+    out = compute_metrics(events, db.query("SELECT * FROM memories"))
+    out["work"] = work_metrics(events, db.query("SELECT * FROM work_log ORDER BY id"))
+    return out
 
 
 def run(ticks: int, backend: str, lang: str = "en", model_path: str = "",

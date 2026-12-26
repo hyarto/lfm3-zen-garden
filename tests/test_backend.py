@@ -55,6 +55,15 @@ class OpenAIBackendTest(unittest.TestCase):
             self.runner.generate_batch_text(["x"])
         self.assertEqual(len(_Flaky.bodies), 1)
 
+    def test_rpm_pacing_waits_for_the_window(self):
+        clock = [0.0]
+        with mock.patch("runner_backends.time.monotonic", lambda: clock[0]), \
+             mock.patch("runner_backends.time.sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            self.runner.rpm = 2
+            for _ in range(3):
+                self.runner._pace()
+        self.assertGreaterEqual(clock[0], 60)
+
 
 if __name__ == "__main__":
     unittest.main()
