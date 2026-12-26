@@ -194,7 +194,7 @@ layered pipeline in `scene.js` for non-garden maps (sky → sun/moon → cached 
 y-sorted props + residents → weather → night tint → glow). No backend/prompt changes; anchors unchanged.
 - [x] W5-1 mapkit + render layers (sky/back/animate/glow hooks, full-height night tint)
 - [x] W5-2 town: four distinct shops, paved plaza, canal + bridge + watermill, props, animals, night glow
-- [ ] W5-3 mountain: layered peaks, waterfall + stream, quarry, terrace, gate, onsen, wildlife
+- [x] W5-3 mountain: layered peaks, waterfall + stream, quarry, terrace, gate, onsen, wildlife
 - [ ] W5-4 check seasons × phases × weather + phone, fps, console errors
 - [ ] W5-5 docs (AGENTS / README)
 Screenshot recipe (no Mac): mock server on :18300, then headless Chromium with `/api/state` rewritten

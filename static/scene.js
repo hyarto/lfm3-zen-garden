@@ -747,7 +747,7 @@
         g.setTransform(dpr, 0, 0, dpr, 0, 0); paint(g); return c;
       };
       cache = layer(cache, g => (other ? other.background(g, env()) : paintBackground(g, phase)));
-      if (other) skyCache = layer(skyCache, g => other.sky?.(g, env()));
+      if (other) skyCache = layer(skyCache, g => other.sky(g, env()));
       cacheKey = key;
     }
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
