@@ -42,3 +42,36 @@ body.ambient .canvas-wrap { border: 0; box-shadow: none; }
 .tag.duty-on { color: var(--amber); border-color: rgba(251,191,36,.4); }
 .tabs { flex-wrap: wrap; }
 .tabs .tab { white-space: nowrap; }
+
+/* resident profiles, goals and their forms (profile.js) */
+.pf-card { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.pf-new { flex-shrink: 0; }
+.pf-title { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pf-persona { font-size: 12.5px; color: var(--muted); }
+.pf-quirk { font-size: 12px; color: var(--accent); }
+.pf-goal { font-size: 14px; font-weight: 600; color: #f6e7cb; }
+.pf-hint { font-size: 12px; color: var(--dim); }
+.pf-line { font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.pf-say { color: #e5e7eb; }
+.pf-rel { display: flex; justify-content: space-between; font-size: 12px; }
+.pf-plus { color: var(--jade); }
+.pf-minus { color: #f87171; }
+.pf-card progress { width: 100%; height: 8px; accent-color: var(--jade); }
+.pf-dialog { width: min(560px, calc(100vw - 16px)); max-height: calc(100dvh - 24px); margin: auto; padding: 16px; overflow-y: auto;
+  color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; }
+.pf-dialog::backdrop { background: rgba(0,0,0,.6); }
+.pf-dialog form { display: flex; flex-direction: column; gap: 9px; }
+.pf-dialog h3 { font-size: 15px; }
+.pf-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pf-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); }
+.pf-field[hidden] { display: none; }
+.pf-field input, .pf-field select, .pf-field textarea { width: 100%; }
+.pf-field input[type=color] { width: 64px; height: 34px; padding: 2px; }
+.pf-field textarea { font: inherit; font-size: 12.5px; min-height: 62px; resize: vertical; color: var(--text);
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.pf-check, .pf-more summary { font-size: 12.5px; cursor: pointer; }
+.pf-more[open] { display: flex; flex-direction: column; gap: 9px; }
+.pf-more > label { margin-top: 8px; }
+.pf-error { font-size: 12.5px; color: #fca5a5; }
+.pf-actions { justify-content: flex-end; }
+@media (max-width: 480px) { .pf-pair { grid-template-columns: 1fr; } }

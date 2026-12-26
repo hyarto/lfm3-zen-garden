@@ -58,7 +58,7 @@
   function fillSelects() {
     if (!state) return;
     for (const [id, list] of [['wsWho', state.residents], ['stZone', state.zones]]) {
-      const el = $(id), sig = list.map(x => x.id).join();
+      const el = $(id), sig = list.map(x => x.id + x.name_zh).join();
       if (el.dataset.sig === sig) continue;
       el.dataset.sig = sig;
       el.replaceChildren(...list.map(x => new Option(x.name_zh, x.id)));

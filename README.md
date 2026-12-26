@@ -121,6 +121,21 @@ authentication — keep the server on a trusted LAN.
 
 New endpoints: `POST /api/gardener/mystery {"key": ""}` · `POST /api/control/cluster {"enabled": true}`
 
+## Resident profiles and goals
+
+In **👤 居民档案**:
+
+- **✏️ 编辑档案** changes names, role, personality, quirk and colour of any resident (zh and en are stored
+  separately; the model reads the one matching the current language). An edited personality replaces the built-in
+  rotating facets and personal projects of an original resident. **↺ 恢复原设定** puts the seed profile back.
+- **＋ 新居民** invites a resident with a full profile and, optionally, a first goal (at most 10 residents).
+- **🎯 设置目标** gives a resident a goal and a purpose. It goes into every prompt and replaces their own project.
+  Tie it to an action or a place and code counts the progress; leave it open and you decide when it is done.
+
+`PATCH /api/residents/{id}` · `POST /api/residents/{id}/reset` · `GET /api/goal_options` ·
+`POST /api/residents/{id}/goal {"title","purpose","action","zone_id","target"}` ·
+`POST /api/residents/{id}/goal/finish {"status":"done|dropped"}`
+
 ## Wave 3 — maps and jobs
 
 Three maps (switch above the canvas): the **Zen Garden**, the **Foothill Town** (山下町) and the **Back Mountain** (后山).

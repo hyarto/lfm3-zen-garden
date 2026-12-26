@@ -233,5 +233,15 @@ not the DB — an edited profile must bypass it.
 - [x] W7-1 backend: edit profile (`residents.py`, `PATCH /api/residents/{id}`), edited persona reaches the prompt, tests
 - [x] W7-2 backend: create with the full profile (zh/en, role, quirk), unique names, tests
 - [x] W7-3 backend: goals (`goals.py`, `goals` table, prompt line, progress counted by code), tests
-- [ ] W7-4 UI: `static/profile.js` in 居民档案 (edit / new resident / goals)
-- [ ] W7-5 headless browser check, docs (README / AGENTS)
+- [x] W7-4 UI: `static/profile.js` in 居民档案 (edit / new resident / goals)
+- [x] W7-5 headless browser check, docs (README / AGENTS)
+
+### Next (verify on the M4)
+- [ ] [M4] Back up `data/garden.sqlite3`, `git pull`, tests, restart (adds `residents.persona_edited`, table `goals`)
+- [ ] [M4] Does LFM3-VL follow the goal line (`MOVE:` then `ACTION:`)? Tune `goals.WALK_CHANCE` (0.35) and wording
+- [ ] [M4] Watch loop_score with goals on: goal actions skip habituation
+- [ ] Ideas: goals in the chronicle prompt; goal hint on shift turns; raise `residents.MAX_RESIDENTS` if M4 keeps up
+
+## Session log (Wave 7)
+- S9: Linux, mock backend, 111 unit/API tests, headless Chromium (desktop + 390px; create, edit, goal, reset,
+  retire). **Not run against a real model.** Test deps: `pip install --target /tmp/pydeps -r requirements.txt -r requirements-dev.txt`.

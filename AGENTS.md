@@ -37,6 +37,9 @@ Added since the MVP:
 
 ```
 runner_backends.py — mlx | mock | openai backend factory (import MLX only via create_runner)
+residents.py       — RosterMixin: profile validation, create / edit / restore / retire
+goals.py           — GoalMixin: Gardener goals (prompt line, walk nudge, progress counted by code)
+static/profile.js  — 居民档案 view, edit / new-resident / goal dialogs (replaces loadSoul)
 agent_mind.py      — retrieval, gossip, micro-events, projects, rituals (pure Python)
 loop_score.py      — "is this resident stuck?" metric, used by the engine and eval_emergence.py
 world_rules.py     — habituation (repeats stop working) + thirst/boredom → offered action menu
@@ -95,6 +98,14 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 7. **Never tell a 2B model "don't repeat" when code can decide.** Repeats become `futile_<kind>` events; the
    world's reply goes to `outcome:<id>` only, never into `last_action` (neighbours would parrot it).
    New offered actions need an entry in `world_rules.offered_key` if they are not free-form `observe` actions.
+**Profiles and goals** (`residents.py`, `goals.py`, `static/profile.js`):
+- The prompt persona of the six seed residents comes from `intervention.FACETS`, not the DB. `residents.persona_edited`
+  (bit 1 en, bit 2 zh) switches a language to the DB text; do the same for anything else keyed on seed ids.
+- Profile fields are collapsed to one line (`residents.clean_profile`): prompts are line-based.
+- A goal line is added *after* the loop filter (it is meant to repeat), and a goal action skips habituation
+  (not physical limits such as a cold pot). Shift prompts do not carry the goal: the job comes first.
+- A new goal action goes in `goals.ACTIONS`; free-form ones also need a pattern in `_EN_OBSERVE`.
+
 **Shift turns use their own prompt** (`WorkMixin.shift_prompt`): a closed list of ids, shuffled, plus one mood line
 chosen by code (ready / tempted). Do not fold it back into the garden prompt: there a 2B model ignored its shift.
 Every id in `AT_POST` / `AWAY` must be understood by `work_intent` (tested in `tests/test_work.py`).
