@@ -119,6 +119,38 @@ authentication — keep the server on a trusted LAN.
 
 New endpoints: `POST /api/gardener/mystery {"key": ""}` · `POST /api/control/cluster {"enabled": true}`
 
+## Wave 3 — maps and jobs
+
+Three maps (switch above the canvas): the **Zen Garden**, the **Foothill Town** (山下町) and the **Back Mountain** (后山).
+The six seed residents have jobs there. Guests and custom residents do not.
+
+| Resident | Workplace | Shift |
+|---|---|---|
+| Chamian | Town Tea Shop | 07:00–10:00 |
+| Shizhou | Stone Yard | 08:00–11:00 |
+| Moqian | Print Shop | 09:00–12:00 |
+| Shuyu | Fishmonger's | 13:00–16:00 |
+| Fengling | Workshop | 13:00–16:00 |
+| Xingchi | Stargazing Terrace | 20:00–23:00 |
+
+Each has a shift on two days out of three. The model picks `go_to_work` / `skip_work`, then `work` / `slack_off` / `nap`.
+Code decides what follows (numbers live at the top of `work.py`):
+
+| Shift verdict | Reputation | Pay (of 12) |
+|---|---|---|
+| diligent (60%+ of the ticks worked) | +6, bonus 8 coins every 3rd in a row | 12 |
+| slacker | −3 | 7 |
+| lazy (mostly napping) | −8 | 3 |
+| called off (`skip_work`) | −6 | 0 |
+| never showed up | −14, the boss pins a note | 0 |
+
+Also: slacking or napping at the post risks being caught (−4). Reputation under 30 halves the pay; at 0 the resident is
+suspended for two days. Living costs 6 coins at midnight, or the resident goes hungry. Work drains energy, naps and free
+time restore it. Rich residents buy cakes. Unworked jobs pile up crates beside the workplace.
+
+The **💼 工作** tab shows wallets, reputation, today's tally and the ledger, with three Gardener orders
+(催工 / 放假 / 打赏), also available as `POST /api/gardener/work {"resident_id": "...", "order": "urge|holiday|bonus"}`.
+
 ## Roadmap & Ideas
 See **[ROADMAP.md](./ROADMAP.md)** for our curated design backlog across UI/Art direction, Agent Architecture & Long-Horizon Emergence, Multimodal Vision Loops, Ambient Soundscapes, and Platform Engineering!
 

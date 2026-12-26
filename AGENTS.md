@@ -49,6 +49,9 @@ mysteries.py       — MysteryMixin: 3-clue mysteries → `legends` table
 ecology.py         — EcologyMixin: moss / lotus / leaves + crafting recipes
 cluster.py, feed.py — optional Cluster Sync barometer; .16 Feed postcards
 tests/fakes.py     — local HTTP stand-ins for the LAN services
+maps.py            — map list, town/mountain zones; zone→map is code (no DB column)
+work.py            — jobs, shifts, settlement (pure rules) + WorkMixin; work actions bypass habituation/loop checks
+static/maps.js     — art + anchors for non-garden maps (load before scene.js); static/work.js — map bar, 工作 tab
 static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
 static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
 eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
@@ -87,6 +90,9 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 7. **Never tell a 2B model "don't repeat" when code can decide.** Repeats become `futile_<kind>` events; the
    world's reply goes to `outcome:<id>` only, never into `last_action` (neighbours would parrot it).
    New offered actions need an entry in `world_rules.offered_key` if they are not free-form `observe` actions.
+A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/art in `static/maps.js`.
+   The prompt lists only the current map, one hub per other map and the workplace — keep it that way.
+
 8. **Measure before and after** prompt/world changes: `eval_emergence.py --seed 7 --db run.sqlite3` (see todo.md S4).
 
 ### C. Database Backwards Compatibility (`garden_db.py`)
