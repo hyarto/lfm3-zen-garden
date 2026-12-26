@@ -20,11 +20,14 @@ import agent_mind as mind
 import cluster
 import intervention
 import loop_score
+import maps
+import work
 import world_rules
 from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
 from ecology import EcologyMixin, craft_intent
 from garden_db import GardenDB
 from mysteries import MysteryMixin
+from work import JOBS, WorkMixin
 
 ZONES_SEED = [
     {
@@ -99,7 +102,7 @@ ZONES_SEED = [
         "desc_zh": "一座风化的画架，钉上画片供大家品评。",
         "state": {"exhibit": "empty"},
     },
-]
+] + maps.EXTRA_ZONES
 
 RESIDENTS_SEED = [
     {
@@ -307,7 +310,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
+class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -442,7 +445,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             if weather in ("rain", "sunshower"):
                 cat_zone = random.choice(["rain_veranda", "tea_pavilion", "book_hut"])
             else:
-                cat_zone = random.choice([z["id"] for z in ZONES_SEED])
+                cat_zone = random.choice([z["id"] for z in ZONES_SEED if maps.map_of(z["id"]) == "garden"])
             self.db.set_kv("cat_zone", cat_zone)
 
         # Tea cools down over time; koi get hungry at dawn & afternoon; wind chime tangles in rain
@@ -571,8 +574,10 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
         ) or ("很安静" if is_zh else "quiet")
 
         # Summarize other zones briefly so resident knows where to wander
+        job = JOBS.get(res["id"])
+        nearby = maps.offered_zones(list(zones_map.values()), res["zone_id"], (job["zone"],) if job else ())
         zone_list_str = ", ".join(
-            f"{z['id']}({z['name_zh'] if is_zh else z['name_en']})" for z in zones_map.values()
+            f"{z['id']}({z['name_zh'] if is_zh else z['name_en']})" for z in nearby
         )
         z_state_str = ", ".join(f"{k}={v}" for k, v in cur_z["state"].items())
         _za_map = {
@@ -585,6 +590,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             "noticeboard": ("pin_note:<short 1-line note>, read_notes", "pin_note:<一句短纸条>, 读告示"),
             "gallery_easel": ("study_picture, critique, sketch", "看画, 评画, 写生"),
         }
+        _za_map.update(maps.ZONE_ACTIONS)
         za_en, za_zh = _za_map.get(cur_z["id"], ("observe, daydream", "观察, 发呆"))
         actions = list(zip(za_en.split(", "), za_zh.split(", ")))
         if cat_here:
@@ -604,10 +610,13 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
                        or world_rules.needs_world_repair(iv["action"], cur_z["state"])] or [("wander", "出去走走")]
         if cur_z["id"] in ("tea_pavilion", "rain_veranda", "noticeboard") and self.rng.random() < 0.12:
             actions.append(("start_ritual:<name of a new garden ritual>", "start_ritual:<新仪式名>"))
+        offers, replace = self._work_offers(res, day, int(t_str[:2]))
+        actions = offers if replace else offers + actions
         zone_actions_en = ", ".join(a[0] for a in actions)
         zone_actions_zh = ", ".join(a[1] for a in actions)
         visited = {e["zone_id"] for e in own[:12]} | {cur_z["id"]}
-        fresh = sorted(set(zones_map) - visited) or sorted(set(zones_map) - {cur_z["id"]})
+        here = {z["id"] for z in nearby}
+        fresh = sorted(here - visited) or sorted(here - {cur_z["id"]})
         need_lines = world_rules.hints(needs, cur_z["id"], self.rng.choice(fresh), is_zh, cur_z["state"])
         need_str = ("\n" + ("；" if is_zh else ". ").join(need_lines)) if need_lines else ""
 
@@ -882,6 +891,10 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             zones_map = {z["id"]: z for z in zones}
             valid_zones = set(zones_map.keys())
             residents = self.db.list_residents()
+            shift_events = self._settle_shifts(residents, zones_map, day, hh, tick, lang)
+            if hh == 0 and mm == 0:
+                self._midnight_upkeep(residents)
+            on_duty = {r["id"] for r in residents if self.duty(r["id"], day, hh) == "on"}
             self._pin_illustrations(day, hh, tick)
             self._grow(day, tick, weather)
             items = self.db.list_items()
@@ -902,6 +915,8 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
 
             assessed = {r["id"]: intervention.assess(self.db.list_events(limit=30, resident_id=r["id"]))
                         for r in residents}
+            for rid in on_duty:  # staying at your post is not a loop
+                assessed[rid] = {"level": 0, "hot": set(), "action": "", "score": 0.0}
             text_residents = []
             text_prompts = []
             raw_replies: dict[str, str] = {}
@@ -973,12 +988,13 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             residents_by_zone: dict[str, list[dict]] = {z: [] for z in valid_zones}
             for res in residents:
                 pr = parse_resident_reply(raw_replies.get(res["id"], ""), valid_zones, res["zone_id"])
-                if assessed[res["id"]]["level"] >= 3 and pr["target_zone"] == res["zone_id"]:
+                pr["work"] = self._plan_work(res, pr, day, hh)
+                if assessed[res["id"]]["level"] >= 3 and pr["target_zone"] == res["zone_id"] and not pr["work"]:
                     pr["target_zone"] = self._somewhere_new(res, valid_zones)
                 parsed_map[res["id"]] = pr
                 residents_by_zone[pr["target_zone"]].append(res)
 
-            step_events = []
+            step_events = list(shift_events)
             for res in residents:
                 pr = parsed_map[res["id"]]
                 old_z = res["zone_id"]
@@ -987,16 +1003,22 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
                 pr["say"] = strip_speaker(pr["say"], speaker_names(residents))
                 if mind.is_echo(pr["say"], own):
                     pr["say"] = ""  # a 2B model stuck in a loop: stay quiet rather than repeat
-                attempt = self._intent(pr["action"], new_z)
-                times = self._times_done(res["id"], attempt) if attempt else 0
-                act_type, act_detail, mood = self._apply_action(
-                    res, new_z, pr["action"], pr["say"],
-                    zones_map, items, residents_by_zone, day, tick,
-                )
-                energy = max(0.25, min(1.0, float(res.get("energy", 0.8)) + (0.08 if phase == "night" else -0.02)))
-                if res["id"] == "xingchi":
-                    energy = 0.95 if phase in ("dusk", "night") else 0.55
-
+                done = pr["work"] and self._apply_work(res, pr["work"], pr["action"], day, tick, lang == "zh")
+                if done:
+                    attempt, times = None, 0
+                    act_type, act_detail, mood = done
+                else:
+                    attempt = self._intent(pr["action"], new_z)
+                    times = self._times_done(res["id"], attempt) if attempt else 0
+                    act_type, act_detail, mood = self._apply_action(
+                        res, new_z, pr["action"], pr["say"],
+                        zones_map, items, residents_by_zone, day, tick,
+                    )
+                if self.work_state(res["id"])["hungry"] and mood == "calm":
+                    mood = "gloomy"
+                # shifts tire you out; napping and free time give it back
+                delta = {"work": -0.07, "slack": -0.02, "lazy": 0.07}.get(pr["work"], 0.08 if phase == "night" else 0.02)
+                energy = max(0.2, min(1.0, float(res.get("energy", 0.8)) + delta))
                 self.db.update_resident_runtime(
                     res["id"], new_z, mood, energy,
                     pr["thought"], act_detail.split(" — ")[0], pr["say"], tick,  # the world's reply goes via outcome:
@@ -1166,6 +1188,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
         sky = self.db.get_kv("sky_note")
         if sky and tick - sky["tick"] <= 18:
             lines.append(("天空镜：" if zh else "Sky Mirror shows: ") + sky["text"])
+        lines += self._work_context(res, day, hh, {z["id"]: z for z in self.db.list_zones()}, zh)
         lines += self._mystery_context(res, zh)
         for rt in self.db.query("SELECT * FROM rituals WHERE hour=?", (hh,)):
             lines.append(f"仪式时间：{rt['name']} @ {rt['zone_id']}" if zh
@@ -1293,7 +1316,10 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin):
             "model_name": self.runner.model_name,
             "runner_stats": dict(self.runner.stats),
             "last_tick_stats": dict(self.last_tick_stats),
-            "zones": self.db.list_zones(),
+            "maps": maps.MAPS,
+            "zones": [{**z, "map": maps.map_of(z["id"])} for z in self.db.list_zones()],
+            "work": self.work_snapshot(day, hh),
+            "work_log": self.db.query("SELECT * FROM work_log ORDER BY id DESC LIMIT 24"),
             "residents": [{**r, "needs": self.needs_for(r["id"])} for r in self.db.list_residents()],
             "items": self.db.list_items(),
             "notices": self.db.list_notices(limit=10),

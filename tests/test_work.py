@@ -1,0 +1,129 @@
+import os
+import unittest
+
+from helpers import make_engine
+
+import maps
+import work
+from garden_engine import ZONES_SEED
+
+
+class Choices:
+    """Runner that always answers with one fixed ACTION."""
+    model_name, loaded = "scripted", True
+
+    def __init__(self, action, move="stay"):
+        self.action, self.move, self.stats, self.prompts = action, move, {}, []
+
+    def load_model(self):
+        pass
+
+    def generate_batch_text(self, prompts, **kw):
+        self.prompts += prompts
+        reply = f"THOUGHT: hm\nMOVE: {self.move}\nACTION: {self.action}\nSAY: SILENT"
+        return [reply] * len(prompts), {"wall_s": 0.0, "tps": 0.0}
+
+
+class Rules(unittest.TestCase):
+    def test_intents(self):
+        for text, want in [("go_to_work", "go"), ("skip_work", "skip"), ("slack_off", "slack"), ("nap", "lazy"),
+                           ("work", "work"), ("摸鱼", "slack"), ("偷懒打盹", "lazy"), ("请假不去", "skip"),
+                           ("去上工", "go"), ("feed_koi", "")]:
+            self.assertEqual(work.work_intent(text), want, text)
+        self.assertEqual(work.work_intent("brew_tea", work.JOBS["chamian"]), "work")
+
+    def test_consequences_differ(self):
+        out = {}
+        for key, field in [("diligent", "work"), ("slacker", "slack"), ("lazy", "lazy"), ("absent", "absent")]:
+            shift = work.new_shift(1)
+            shift[field] = 9
+            st, rep = work.settle(work.initial_state(), shift, 1)
+            self.assertEqual(rep["verdict"], key)
+            out[key] = (st["coins"], st["rep"])
+        self.assertGreater(out["diligent"], out["slacker"])
+        self.assertGreater(out["slacker"], out["lazy"])
+        self.assertGreater(out["lazy"], out["absent"])
+
+    def test_probation_suspension_and_hunger(self):
+        shift = {**work.new_shift(1), "absent": 9}
+        st = {**work.initial_state(), "rep": 10, "coins": 2}
+        st, rep = work.settle(st, shift, 1)
+        self.assertTrue(rep["suspended"])
+        self.assertEqual(st["suspended_until"], 1 + work.SUSPEND_DAYS + 1)
+        self.assertTrue(work.daily_upkeep(st)["hungry"])
+        low, rep = work.settle({**work.initial_state(), "rep": 20}, {**work.new_shift(1), "work": 9}, 1)
+        self.assertEqual(rep["pay"], work.WAGE // 2)
+
+    def test_every_job_zone_is_off_the_garden_map(self):
+        ids = {z["id"] for z in ZONES_SEED}
+        for job in work.JOBS.values():
+            self.assertIn(job["zone"], ids)
+            self.assertNotEqual(maps.map_of(job["zone"]), "garden")
+
+
+class Engine(unittest.TestCase):
+    def setUp(self):
+        os.environ["ZEN_DIALOGUE_TURNS"] = "0"
+        self.addCleanup(os.environ.pop, "ZEN_DIALOGUE_TURNS", None)
+
+    def run_until(self, engine, tick):
+        while int(engine.db.get_kv("tick", 0)) < tick:
+            engine.step_once()
+
+    def last(self, engine, rid, kind):
+        return [e for e in engine.db.list_events(limit=200, resident_id=rid) if e["action_type"] == kind]
+
+    def scripted(self, action, move="stay"):
+        engine = make_engine()
+        engine.runner = Choices(action, move)
+        return engine
+
+    def test_go_then_work_is_paid(self):
+        engine = self.scripted("go_to_work")
+        self.run_until(engine, 3)  # 07:00, chamian's shift starts
+        res = {r["id"]: r for r in engine.db.list_residents()}
+        self.assertEqual(res["chamian"]["zone_id"], "tea_shop")
+        engine.runner.action = "work"
+        self.run_until(engine, 12)  # 10:00
+        st = engine.work_state("chamian")
+        self.assertEqual(st["last"]["verdict"], "diligent")
+        self.assertGreater(st["coins"], work.START_COINS)
+        self.assertEqual(len(self.last(engine, "chamian", "shift_report")), 1)
+        self.assertTrue(engine.db.query("SELECT * FROM work_log WHERE resident_id='chamian'"))
+
+    def test_ignoring_the_shift_is_absence(self):
+        engine = self.scripted("daydream")
+        self.run_until(engine, 12)
+        self.assertEqual(engine.work_state("chamian")["last"]["verdict"], "absent")
+        self.assertIn("never showed up", " ".join(n["content"] for n in engine.db.list_notices(limit=10)))
+
+    def test_skip_is_declared_once_and_costs_less_than_absence(self):
+        engine = self.scripted("skip_work")
+        self.run_until(engine, 12)
+        st = engine.work_state("chamian")
+        self.assertEqual(st["last"]["verdict"], "skipped")
+        self.assertGreater(st["rep"], work.START_REP + work.VERDICTS["absent"][0])
+
+    def test_prompt_offers_choices_and_gardener_orders(self):
+        engine = self.scripted("daydream")
+        self.run_until(engine, 3)
+        mine = [p for p in engine.runner.prompts if "WORK SHIFT" in p]
+        self.assertTrue(mine and "go_to_work" in mine[0] and "skip_work" in mine[0])
+        engine.gardener_work_order("chamian", "holiday")
+        self.run_until(engine, 12)
+        self.assertIsNone(engine.work_state("chamian")["last"])
+        with self.assertRaises(ValueError):
+            engine.gardener_work_order("nobody", "urge")
+
+    def test_mock_run_over_days_settles_every_job(self):
+        engine = make_engine(seed=3)
+        engine.rng.seed(3)
+        self.run_until(engine, 160)
+        self.assertEqual({r["resident_id"] for r in engine.db.query("SELECT * FROM work_log")}, set(work.JOBS))
+        snap = engine.get_snapshot()
+        self.assertEqual(len(snap["maps"]), 3)
+        self.assertEqual(set(snap["work"]), set(work.JOBS))
+
+
+if __name__ == "__main__":
+    unittest.main()

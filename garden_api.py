@@ -28,6 +28,11 @@ class ClusterReq(BaseModel):
     enabled: bool
 
 
+class WorkReq(BaseModel):
+    resident_id: str
+    order: str = Field(..., pattern="^(urge|holiday|bonus)$")
+
+
 class ResidentReq(BaseModel):
     name: str
     persona: str
@@ -96,6 +101,13 @@ def build_router(engine, db) -> APIRouter:
             return {"ok": True, "mystery": engine.start_mystery(req.key)}
         except ValueError as e:
             raise HTTPException(409 if engine.mystery() else 400, str(e))
+
+    @router.post("/api/gardener/work")
+    def gardener_work(req: WorkReq):
+        try:
+            return {"ok": True, "work": engine.gardener_work_order(req.resident_id, req.order)}
+        except ValueError as e:
+            raise HTTPException(404, str(e))
 
     @router.post("/api/control/cluster")
     def control_cluster(req: ClusterReq):

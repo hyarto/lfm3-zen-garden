@@ -26,7 +26,7 @@ def entropy(counter) -> float:
 
 
 def compute_metrics(events: list[dict], memories: list[dict]) -> dict:
-    turns = [e for e in events if e["action_type"] not in ("reply", "whisper", "look_around", "find_clue", "solve_mystery")]
+    turns = [e for e in events if e["action_type"] not in ("reply", "whisper", "look_around", "find_clue", "solve_mystery", "shift_report")]
     says = [e["say"] for e in events if e["say"]]
     words = [w for s in says for w in re.findall(r"[a-z']+|[\u4e00-\u9fff]", s.lower())]
     heard = sum(m["kind"] == "gossip" for m in memories)

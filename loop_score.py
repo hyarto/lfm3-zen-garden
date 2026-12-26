@@ -16,7 +16,8 @@ WINDOW = 6
 MIN_HISTORY = 3
 W_PLACE, W_ACTION, W_TOPIC = 0.25, 0.35, 0.40
 THRESHOLD = 0.6
-_NOT_TURNS = ("reply", "whisper", "look_around", "find_clue", "solve_mystery")  # extra lines, not a world tick
+_NOT_TURNS = ("reply", "whisper", "look_around", "find_clue", "solve_mystery",  # extra lines, not a world tick
+              "work", "slack_off", "nap_on_job", "commute", "skip_work", "shift_report")  # shifts repeat by design
 
 
 # zh mode: the model answers with the zh menu labels; give them the same key as the English ids

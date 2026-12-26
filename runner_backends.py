@@ -61,6 +61,13 @@ class MockRunner:
             return r.choice(self._SAYS)
         if "MOVE:" not in prompt:
             return r.choice(self._THOUGHTS)
+        choice = None
+        if "slack_off" in prompt:
+            choice = r.choices(["work", "slack_off", "nap"], [6, 3, 1])[0]
+        elif "go_to_work" in prompt:
+            choice = r.choices(["go_to_work", "skip_work", ""], [8, 1, 1])[0]
+        if choice:
+            return f"THOUGHT: {r.choice(self._THOUGHTS)}\nMOVE: stay\nACTION: {choice}\nSAY: SILENT"
         m = re.search(r"(?:Zones|可去区域)\s*[:：]\s*(.+)", prompt)
         zones = re.findall(r"[a-z]+_[a-z]+", m.group(1)) if m else []
         move = r.choice(zones) if zones and r.random() < 0.3 else "stay"

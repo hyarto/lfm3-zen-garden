@@ -151,6 +151,18 @@ class GardenDB:
                     title TEXT NOT NULL,
                     content TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS work_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    sim_day INTEGER NOT NULL,
+                    resident_id TEXT NOT NULL,
+                    verdict TEXT NOT NULL,
+                    pay INTEGER NOT NULL,
+                    rep INTEGER NOT NULL,
+                    work INTEGER NOT NULL DEFAULT 0,
+                    slack INTEGER NOT NULL DEFAULT 0,
+                    lazy INTEGER NOT NULL DEFAULT 0,
+                    absent INTEGER NOT NULL DEFAULT 0
+                );
                 CREATE TABLE IF NOT EXISTS rituals (
                     name TEXT PRIMARY KEY,
                     zone_id TEXT NOT NULL,
