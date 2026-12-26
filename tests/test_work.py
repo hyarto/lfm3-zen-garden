@@ -155,6 +155,17 @@ class Engine(unittest.TestCase):
         self.run_until(engine, 12)
         self.assertEqual(engine.work_state("chamian")["last"]["verdict"], "absent")
 
+    def test_turning_up_after_calling_off_is_judged_on_the_work(self):
+        engine = self.scripted("skip_work")
+        self.run_until(engine, 3)
+        engine.runner.action = "go_to_work"
+        self.run_until(engine, 4)
+        engine.runner.action = "work"
+        self.run_until(engine, 12)
+        st = engine.work_state("chamian")
+        self.assertEqual(st["last"]["verdict"], "diligent")
+        self.assertGreater(st["last"]["pay"], 0)
+
     def test_every_offered_id_is_understood(self):
         expected = {"work": "work", "slack_off": "slack", "nap": "lazy",
                     "go_to_work": "go", "skip_work": "skip", "play_hooky": "truant"}

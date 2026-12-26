@@ -322,6 +322,8 @@ class WorkMixin:
         shift = st["shift"] if st["shift"] and st["shift"]["day"] == day else new_shift(day)
         boss = job["boss_zh" if zh else "boss_en"]
         out = None
+        if choice in ("work", "slack") or (choice == "lazy" and res["zone_id"] == job["zone"]) or choice == "travel":
+            shift["skipped"] = shift["truant"] = False  # they turned up after all
         if choice == "skip":
             shift["skipped"] = True
             shift["absent"] += 1
