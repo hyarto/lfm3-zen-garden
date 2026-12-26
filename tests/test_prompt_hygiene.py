@@ -7,7 +7,6 @@ import agent_mind as mind
 import loop_score
 import maps
 import world_rules
-from helpers import make_engine
 from engine_social import _one_line
 
 
@@ -54,6 +53,16 @@ class ChineseMenuTest(unittest.TestCase):
             for action_id, label in zip(en.split(", "), zh.split(", ")):
                 got = loop_score.action_key({"action_type": "observe", "action_detail": label})
                 self.assertEqual(got, world_rules.offered_key(action_id), label)
+
+    def test_collecting_pebbles_does_not_take_the_thing_lying_there(self):
+        engine = make_engine()
+        res = engine.find_resident("fengling")  # on the bamboo path
+        clue = engine.db.add_item("半张地图", "", "bamboo_path")
+        zones = {z["id"]: z for z in engine.db.list_zones()}
+        act = engine._apply_action(res, "bamboo_path", "捡石子", "", zones, engine.db.list_items(), {}, 1, 1)[0]
+        self.assertEqual(act, "observe")
+        self.assertEqual(next(i for i in engine.db.list_items() if i["id"] == clue)["holder_id"], "")
+        self.assertEqual(engine._intent("捡石子", "bamboo_path"), "observe:collect pebble")
 
     def test_chinese_pins_are_signed_in_chinese(self):
         engine = make_engine()

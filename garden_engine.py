@@ -223,13 +223,13 @@ ACTION_PATTERNS = {
     "koi": r"\b(?:feed(?:s|ing)?|koi)\b|喂鱼|数鱼",
     "chime": r"\b(?:repair(?:s|ed|ing)?|chimes?)\b|风铃",
     "cat": r"\b(?:pet(?:s|ted|ting)?|cat|mochi)\b|猫",
-    "pick_up": r"\bpick(?:s|ed|ing)?[ _]up\b|捡|拿起",
+    "pick_up": r"\bpick(?:s|ed|ing)?[ _]up\b|捡(?!石子)|拿起",
     "drop": r"\b(?:drop(?:s|ped|ping)?(?! by| in\b)|(?:place[sd]?|placing)(?= (?:the|a|an|my|it|this|that|down)\b)"
             r"|put(?:s|ting)? down)\b|放下",
 }
 
 
-VERB_FIRST = re.compile(r"\s*(pick[ _]?up|drop|捡起?|拿起|放下)")
+VERB_FIRST = re.compile(r"\s*(pick[ _]?up|drop|捡(?!石子)起?|拿起|放下)")
 
 
 def action_is(kind: str, text: str) -> bool:
