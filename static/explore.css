@@ -27,3 +27,15 @@ body { background: radial-gradient(1200px 600px at 20% -10%, #25302a 0%, var(--b
 body.ambient { background: #0c1116; }
 body.ambient .canvas-wrap { border: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .ev-card { animation: none; } }
+
+/* maps + work */
+.map-bar { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.map-bar button { display: inline-flex; align-items: center; gap: 5px; flex: 1; justify-content: center; }
+.map-bar .res-dot { width: 7px; height: 7px; }
+.work-card { display: flex; flex-direction: column; gap: 5px; }
+.work-link { align-self: flex-start; font-size: 11.5px; padding: 2px 8px; }
+.rep-bar { height: 4px; border-radius: 3px; background: #121716; overflow: hidden; }
+.rep-bar i { display: block; height: 100%; background: var(--jade); }
+.tag.duty-on { color: var(--amber); border-color: rgba(251,191,36,.4); }
+.tabs { flex-wrap: wrap; }
+.tabs .tab { white-space: nowrap; }

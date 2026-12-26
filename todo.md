@@ -160,5 +160,5 @@ Task: several maps, workplaces, residents sometimes have a shift and may work, s
 - [x] W3-1 `maps.py`: garden / town (山下町) / mountain (后山); zone→map is code, no DB migration
 - [x] W3-2 `work.py`: jobs, shifts, turn classification, settlement (coins, reputation, warning, suspension, hunger)
 - [x] W3-3 Engine + prompt + server API wiring, mock backend support, tests
-- [ ] W3-4 UI: map tabs, new map art, work badges, 工作 tab with gardener orders
+- [x] W3-4 UI: map tabs, new map art, work badges, 工作 tab with gardener orders
 - [ ] W3-5 Headless browser check, docs (README / AGENTS)

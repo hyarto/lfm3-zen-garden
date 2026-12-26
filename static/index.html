@@ -169,6 +169,7 @@
 <main class="layout">
   <!-- LEFT: Live Animated Zen Garden + Gardener Controls -->
   <section class="card">
+    <div class="map-bar" id="mapBar"></div>
     <div class="canvas-wrap">
       <canvas id="gardenCanvas" width="880" height="540"></canvas>
     </div>
@@ -227,6 +228,7 @@
       <button class="tab" id="tabNotices" onclick="switchTab('notices')">📌 告示栏</button>
       <button class="tab" id="tabChronicles" onclick="switchTab('chronicles')">📖 日报</button>
       <button class="tab" id="tabSoul" onclick="switchTab('soul')">👤 居民档案</button>
+      <button class="tab" id="tabWork" onclick="switchTab('work')">💼 工作</button>
       <button class="tab" id="tabExplore">🧭 探索</button>
     </div>
 
@@ -234,6 +236,7 @@
     <div id="paneNotices" class="feed-list" style="display:none"></div>
     <div id="paneChronicles" class="feed-list" style="display:none"></div>
     <div id="paneSoul" class="feed-list" style="display:none"></div>
+    <div id="paneWork" class="feed-list" style="display:none"></div>
     <div id="paneExplore" class="feed-list" style="display:none">
       <div class="chron-card"><strong>🤫 耳语 / 赠礼</strong>
         <select id="wsWho"></select><input id="wsMsg" placeholder="悄悄问一句…" maxlength="240" />
@@ -381,6 +384,7 @@ function switchTab(t) {
     ['notices','tabNotices','paneNotices'],
     ['chronicles','tabChronicles','paneChronicles'],
     ['soul','tabSoul','paneSoul'],
+    ['work','tabWork','paneWork'],
   ]) {
     document.getElementById(btn).classList.toggle('active', t === k);
     document.getElementById(pane).style.display = t === k ? 'flex' : 'none';
@@ -393,6 +397,7 @@ function renderActivePane() {
   if (curTab === 'stream') renderStream();
   else if (curTab === 'notices') renderNotices();
   else if (curTab === 'chronicles') renderChronicles();
+  else if (curTab === 'work') window.renderWork?.();
   else if (curTab === 'soul' && selectedResId) {
     if (lastSoulTick !== state.tick || lastSoulRes !== selectedResId) {
       lastSoulTick = state.tick;
@@ -619,7 +624,7 @@ canvas.addEventListener('click', e => {
   const my = (e.clientY - rect.top) * (540 / rect.height);
   for (const r of state.residents) {
     const p = resPos[r.id];
-    if (p && Math.hypot(mx - p.x, my - p.y) < 22) {
+    if (p && window.onThisMap?.(r.zone_id) !== false && Math.hypot(mx - p.x, my - p.y) < 22) {
       inspectResident(r.id);
       return;
     }
@@ -628,9 +633,11 @@ canvas.addEventListener('click', e => {
 
 let pollTimer = null;
 </script>
+<script src="/static/maps.js"></script>
 <script src="/static/scene.js"></script>
 <script src="/static/audio.js"></script>
 <script src="/static/explore.js"></script>
+<script src="/static/work.js"></script>
 <script>
 poll();
 pollTimer = pollTimer || setInterval(() => poll(), 3000);

@@ -34,6 +34,17 @@
   ];
 
   const canvas = document.getElementById('gardenCanvas');
+  // other maps live in maps.js; the garden is drawn here
+  const others = window.ZEN_MAPS || {};
+  window.curMap = window.curMap || 'garden';
+  const mapOfZone = id => state?.zones.find(z => z.id === id)?.map || 'garden';
+  const here = id => mapOfZone(id) === window.curMap;
+  window.onThisMap = here;
+  for (const m of Object.values(others)) Object.assign(AT, m.at);
+  const slotsFor = id => SLOTS[id] || [[-30, 34], [30, 36], [0, 52], [-66, 24], [64, 26], [4, 16]];
+  const hubFor = id => others[mapOfZone(id)]?.hub || HUB;
+  const BADGE = { work: '⚒️', slack_off: '🐟', nap_on_job: '💤', commute: '🏃', skip_work: '🙅', shift_report: '📋' };
+  const JOB_POSE = { chamian: 'pour', shizhou: 'tinker', fengling: 'tinker', moqian: 'write', shuyu: 'write', xingchi: 'write' };
   const rand = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(1234);
   const R = (a, b) => a + rand() * (b - a);
   const specks = Array.from({ length: 1500 }, () => [R(0, W), R(70, H), R(0.5, 1.8), rand()]);
@@ -352,10 +363,13 @@
   const STRUCTURES = [[396, 334, 140, 100], [142, 426, 124, 88], [578, 466, 164, 80], [390, 132, 88, 56], [752, 146, 56, 60],
     [44, 172, 70, 90], [842, 270, 64, 78], [286, 508, 66, 84], [728, 350, 90, 90]];
 
-  const NOT_TURNS = ['reply', 'whisper', 'look_around', 'find_clue', 'solve_mystery'];
+  const NOT_TURNS = ['reply', 'whisper', 'look_around', 'find_clue', 'solve_mystery', 'shift_report'];
   function activity(r) {
     const ev = events.find(e => e.resident_id === r.id && !NOT_TURNS.includes(e.action_type));
     if (!ev) return '';
+    if (ev.action_type === 'work') return JOB_POSE[r.id] || 'tinker';
+    if (ev.action_type === 'nap_on_job') return 'nap';
+    if (ev.action_type === 'slack_off') return 'sip';
     const by = { rake_sand: 'rake', sweep_leaves: 'rake', brew_tea: 'pour', craft_tea: 'pour', drink_tea: 'sip',
       count_koi: 'fish', feed_koi: 'fish', repair_chime: 'tinker', craft_chime: 'tinker', pin_note: 'write', bind_book: 'write' }[ev.action_type];
     if (by || ev.action_type !== 'observe') return by || '';
@@ -517,11 +531,15 @@
     for (const r of state.residents) {
       const at = AT[r.zone_id];
       if (!at) continue;
-      const n = count[r.zone_id] = (count[r.zone_id] || 0) + 1, slot = SLOTS[r.zone_id][(n - 1) % 6], lap = Math.floor((n - 1) / 6);
+      const n = count[r.zone_id] = (count[r.zone_id] || 0) + 1, slot = slotsFor(r.zone_id)[(n - 1) % 6], lap = Math.floor((n - 1) / 6);
       const tx = at[0] + slot[0] + lap * 16, ty = at[1] + slot[1] + lap * 10;
       if (!resPos[r.id]) resPos[r.id] = { x: tx, y: ty, tx, ty };
       const p = resPos[r.id], w = walk[r.id] || (walk[r.id] = { zone: r.zone_id, path: [], face: 1 });
-      if (w.zone !== r.zone_id) { w.zone = r.zone_id; w.path = [HUB]; }
+      if (w.zone !== r.zone_id) {
+        const crossed = mapOfZone(w.zone) !== mapOfZone(r.zone_id);
+        w.zone = r.zone_id; w.path = [hubFor(r.zone_id)];
+        if (crossed) { p.x = hubFor(r.zone_id).x; p.y = H + 30; } // walk in from the road
+      }
       p.tx = tx; p.ty = ty;
     }
   };
@@ -560,13 +578,13 @@
     g.fillStyle = `rgb(${amb[0] | 0},${amb[1] | 0},${amb[2] | 0})`; g.fillRect(0, 60, W, H - 60);
     g.globalCompositeOperation = 'lighter';
     if (amb[3] > .05) {
-      LIGHTS.forEach(([x, y, rad], i) => {
+      (others[window.curMap]?.lights || LIGHTS).forEach(([x, y, rad], i) => {
         const flick = 1 + Math.sin(t * 7 + i * 2) * .03 + Math.sin(t * 13 + i) * .02, rr = rad * 1.45 * flick;
         const gr = g.createRadialGradient(x, y, 1, x, y, rr);
         gr.addColorStop(0, `rgba(255,170,70,${.52 * amb[3]})`); gr.addColorStop(.5, `rgba(255,130,50,${.16 * amb[3]})`); gr.addColorStop(1, 'rgba(255,120,40,0)');
         g.fillStyle = gr; ell(g, x, y, rr, rr); g.fill();
       });
-      for (const [x, y] of [[111, 388], [175, 388]]) { g.fillStyle = `rgba(255,190,90,${.3 * amb[3]})`; g.fillRect(x - 11, y - 12, 22, 24); }
+      for (const [x, y] of others[window.curMap] ? [] : [[111, 388], [175, 388]]) { g.fillStyle = `rgba(255,190,90,${.3 * amb[3]})`; g.fillRect(x - 11, y - 12, 22, 24); }
       for (const f of flies) {
         const x = f.x + Math.sin(t * .37 + f.ph) * f.r, y = f.y + Math.cos(t * .53 + f.ph * 2) * f.r * .6;
         const a = Math.max(0, Math.sin(t * 1.7 + f.ph)) * amb[3];
@@ -631,8 +649,8 @@
     const g = ctx, names = { sand_court: [218, 248], koi_pond: [548, 248], tea_pavilion: [396, 356], bamboo_path: [724, 388], book_hut: [142, 476], rain_veranda: [578, 510], noticeboard: [388, 154], gallery_easel: [752, 184] };
     g.font = `11px ${SERIF}`;
     for (const z of state.zones) {
-      const at = names[z.id];
-      if (!at) continue;
+      const at = others[window.curMap] ? others[window.curMap].labels[z.id] : names[z.id];
+      if (!at || !here(z.id)) continue;
       const s = z.name_zh, w = g.measureText(s).width + 20;
       box(g, at[0] - w / 2, at[1] - 9, w, 17, 3, 'rgba(24,20,16,.62)');
       box(g, at[0] - w / 2 + 3, at[1] - 4, 6, 6, 1, '#b9493a');
@@ -653,8 +671,9 @@
 
   function bubbles() {
     const g = ctx, placed = [];
-    for (const r of state.residents) { const p = resPos[r.id]; if (p) placed.push([p.x - 12, p.y - 28, 24, 52]); }
-    for (const r of state.residents) { // name tags
+    const local = state.residents.filter(r => here(r.zone_id));
+    for (const r of local) { const p = resPos[r.id]; if (p) placed.push([p.x - 12, p.y - 28, 24, 52]); }
+    for (const r of local) { // name tags
       const p = resPos[r.id];
       if (!p) continue;
       g.font = `600 10.5px ${SANS}`;
@@ -662,10 +681,15 @@
       box(g, p.x - w / 2, p.y + 18, w, 14, 7, 'rgba(18,16,14,.72)');
       g.fillStyle = '#fbf6e8'; g.fillText(s, p.x, p.y + 28.5);
       placed.push([p.x - w / 2, p.y + 18, w, 14]);
+      const kind = events.find(e => e.resident_id === r.id && e.action_type !== 'reply')?.action_type;
+      if (BADGE[kind]) {
+        box(g, p.x + 9, p.y - 36, 18, 17, 8, 'rgba(253,248,234,.94)');
+        g.font = `11px ${SANS}`; g.fillStyle = '#222'; g.fillText(BADGE[kind], p.x + 18, p.y - 23.5);
+      }
     }
     const focus = hover || selectedResId;
     const small = canvas.clientWidth < 560; // phones: only the tapped resident gets a (bigger) bubble
-    const list = state.residents.filter(r => resPos[r.id] && !walk[r.id]?.moving && (r.id === focus || (!small && r.last_say)))
+    const list = local.filter(r => resPos[r.id] && !walk[r.id]?.moving && (r.id === focus || (!small && r.last_say)))
       .sort((a, b) => (b.id === focus) - (a.id === focus) || resPos[a.id].y - resPos[b.id].y);
     for (const r of list) {
       const p = resPos[r.id], say = r.last_say, text = say || r.last_thought;
@@ -705,28 +729,30 @@
     dt = Math.min(.05, Math.max(0, (ts - last) / 1000 || 0)); last = ts; t = ts / 1000;
     resize();
     const phase = PHASE[state?.phase] ? state.phase : 'morning';
-    const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state].join();
+    const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state, window.curMap].join();
+    const other = others[window.curMap];
+    const env = () => ({ t, dark: PHASE[phase][5], top: PHASE[phase][0], low: PHASE[phase][1], winter: seasonNow().zh === '冬', zoneState, ctx: ctx2 });
     if (key !== cacheKey) {
       cache = cache || document.createElement('canvas');
       cache.width = canvas.width; cache.height = canvas.height;
       const g = cache.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); paintBackground(g, phase); cacheKey = key;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); other ? other.background(g, env()) : paintBackground(g, phase); cacheKey = key;
     }
     ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.drawImage(cache, 0, 0);
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx2.textAlign = 'center';
     const dark = PHASE[phase][5];
-    pond(dark > .5);
-    if (state) { rakeTrail(); stepWalkers(); ecology(); }
-    for (const [x, y, w, h] of STRUCTURES) castShadow(ctx2, x, y, w, h);
+    if (!other) pond(dark > .5);
+    if (state) { if (!other) rakeTrail(); stepWalkers(); if (!other) ecology(); }
+    for (const [x, y, w, h] of other ? other.footprints : STRUCTURES) castShadow(ctx2, x, y, w, h);
     // painter's order: whatever is lower on screen is drawn later
-    const scene = [[124, noticeboard], [140, easel], [300, () => bamboo(true)], [320, teaPavilion], [352, () => bamboo(false)], [420, () => bookHut(dark)], [432, veranda]];
+    const scene = other ? other.scene(env()) : [[124, noticeboard], [140, easel], [300, () => bamboo(true)], [320, teaPavilion], [352, () => bamboo(false)], [420, () => bookHut(dark)], [432, veranda]];
     if (state) {
-      state.residents.forEach((r, i) => { const p = resPos[r.id]; if (p) scene.push([p.y + 14, () => figure(r, p, i)]); });
-      scene.push([mochiPos().y + 7, mochi]);
+      state.residents.forEach((r, i) => { const p = resPos[r.id]; if (p && here(r.zone_id)) scene.push([p.y + 14, () => figure(r, p, i)]); });
+      if (here(state.cat_zone)) scene.push([mochiPos().y + 7, mochi]);
       for (const it of state.items) {
         const at = AT[it.zone_id];
-        if (it.holder_id || !at) continue;
+        if (it.holder_id || !at || !here(it.zone_id)) continue;
         const x = at[0] - 30 + (it.id * 23) % 60, y = at[1] + 62;
         scene.push([y, () => {
           ell(ctx, x, y + 4, 8, 2.5, 'rgba(0,0,0,.3)');
@@ -744,7 +770,7 @@
       clusterSky();
       for (const it of state.items) { // unfound clues and hand-made things catch the eye
         const at = AT[it.zone_id];
-        if (at && !it.holder_id && (it.origin === 'clue' || it.origin === 'crafted'))
+        if (at && here(it.zone_id) && !it.holder_id && (it.origin === 'clue' || it.origin === 'crafted'))
           sparkle(at[0] - 30 + (it.id * 23) % 60, at[1] + 54, it.origin === 'clue' ? '150,220,255' : '255,214,110', it.id);
       }
     }
@@ -764,7 +790,7 @@
   canvas.addEventListener('pointermove', e => {
     if (!state) return;
     const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, y = (e.clientY - b.top) * H / b.height;
-    hover = state.residents.find(r => resPos[r.id] && Math.hypot(x - resPos[r.id].x, y - resPos[r.id].y) < 22)?.id || null;
+    hover = state.residents.find(r => here(r.zone_id) && resPos[r.id] && Math.hypot(x - resPos[r.id].x, y - resPos[r.id].y) < 22)?.id || null;
     canvas.style.cursor = hover ? 'pointer' : 'default';
   });
   canvas.addEventListener('pointerleave', () => { hover = null; });
