@@ -134,6 +134,14 @@ class ResilienceTest(unittest.TestCase):
             engine._settle_shifts([engine.find_resident("chamian")], zones, day, 23, day, "zh")
         self.assertEqual(sum(i["name"] == "桂花糕" for i in engine.db.list_items()), 1)
 
+    def test_a_picture_is_voted_into_the_cabin_once(self):
+        engine = make_engine()
+        iid = engine.db.add_item("Picture", "", "gallery_easel")
+        item = next(i for i in engine.db.list_items() if i["id"] == iid)  # one snapshot, as in a tick
+        for res in engine.db.list_residents():
+            engine._gallery_vote(item, res, "archive", "nice", 1, 1)
+        self.assertEqual(sum("voted into" in n["content"] for n in engine.db.list_notices(50)), 1)
+
     def test_one_lost_reply_only_skips_that_resident(self):
         engine = make_engine()
 

@@ -115,7 +115,8 @@ class SocialMixin:
                 break
             said.append(line)
             heard.append(f"{listener['name_zh' if lang == 'zh' else 'name_en']}: {line}")
-            out.append(self._emit(listener, line, "reply", f"replies to {speaker['name_en']}"))
+            out.append(self._emit(listener, line, "reply", f"回应{speaker['name_zh']}" if lang == "zh"
+                                  else f"replies to {speaker['name_en']}"))
             self.db.bump_relationship(listener["id"], speaker["id"], 0.3, note=line[:80])
             speaker, listener = listener, speaker
         if out:  # both sides remember the exchange
@@ -189,7 +190,8 @@ class SocialMixin:
 
     # ---- gallery easel
     def _gallery_vote(self, item: dict, res: dict, action: str, say: str, day: int, tick: int):
-        if item["zone_id"] != GALLERY_ZONE:
+        # ask the database: an earlier vote in this same tick may already have moved the picture
+        if not self.db.query("SELECT 1 FROM items WHERE id=? AND zone_id=?", (item["id"], GALLERY_ZONE)):
             return
         vote = "archive" if re.search(r"archive|keep|收藏|存档", action, re.I) else "leave"
         self.db.execute("INSERT OR REPLACE INTO item_votes VALUES(?,?,?,?)", (item["id"], res["id"], vote, say[:220]))

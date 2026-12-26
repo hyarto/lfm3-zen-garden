@@ -705,6 +705,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
         mood = res.get("mood", "calm")
         act_type = "observe"
         act_detail = action_raw
+        zh = self.db.get_kv("lang", "en") == "zh"  # the detail comes back in the next prompt ("you just did ...")
 
         # Accidental sand footprint if Fengling walks into pristine sand_court!
         if target_zone == "sand_court" and res["zone_id"] != "sand_court" and res["id"] == "fengling":
@@ -764,12 +765,12 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
             note_txt = filled_in(m.group(1)) or say if m else (say or res.get("last_thought") or "")
             if note_txt and mind.is_echo(note_txt[:220], [n["content"] for n in self.db.list_notices(limit=6)]):
-                act_type, act_detail = "read_notes", "found that note already pinned"
+                act_type, act_detail = "read_notes", "发现这张纸条已经贴过了" if zh else "found that note already pinned"
             elif note_txt:
                 author = res["name_zh" if self.db.get_kv("lang", "en") == "zh" else "name_en"]
                 self.db.add_notice(author, note_txt, sim_day=day, tick=tick)
                 act_type = "pin_note"
-                act_detail = f"pinned note: {note_txt[:80]}"
+                act_detail = f"贴了纸条：{note_txt[:80]}" if zh else f"pinned note: {note_txt[:80]}"
                 mood = "amused"
         elif not verb_first and action_is("rake", al):
             if target_zone == "sand_court":
@@ -825,7 +826,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                         self.db.move_item(it["id"], target_zone, res["id"])
                         it["holder_id"] = res["id"]
                         act_type = "pick_up"
-                        act_detail = f"picked up {it['name']}"
+                        act_detail = f"捡起了{it['name']}" if zh else f"picked up {it['name']}"
                         mood = "curious"
                         break
         elif action_is("drop", al):
@@ -835,7 +836,8 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                     it["holder_id"] = ""
                     it["zone_id"] = target_zone
                     act_type = "drop_item"
-                    act_detail = f"placed {it['name']} at {target_zone}"
+                    act_detail = (f"把{it['name']}放在了{zones_map[target_zone]['name_zh']}" if zh
+                                  else f"placed {it['name']} at {target_zone}")
                     break
 
         if act_type == "observe":
@@ -1116,7 +1118,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 self._record_outcome(res, new_z, pr["action"], act_type, zones_map, tick)
                 if act_type == "pick_up":
                     where = zones_map[new_z]["name_zh" if lang == "zh" else "name_en"]
-                    got = act_detail.removeprefix("picked up ")
+                    got = act_detail.removeprefix("picked up ").removeprefix("捡起了")
                     self.db.add_memory(res["id"], day, f"我在{where}捡起了{got}。" if lang == "zh" else
                                        f"I picked up {got} at {where}.", kind="episode", salience=0.6)
                 if ev["vision_used"] and (pr["say"] or pr["thought"]):
