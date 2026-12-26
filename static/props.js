@@ -77,9 +77,9 @@
     K.rock(g, 244, 376, 11, 7, env.season); K.rock(g, 287, 378, 8, 5, env.season);
   } });
 
-  P('g_lantern', 'garden', 648, 320, { r: 22, lift: 24, fx: 'spark', zh: '石灯笼', lamp: [648, 292, 58], draw(g, env, k, on) {
-    g.save(); g.translate(648, 320); g.scale(1.3, 1.3); K.stoneLantern(g, 0, 0, env.winter); g.restore();
-    if (on) { rect(g, 644, 280, 8, 9, '#ffd27a'); glow(g, 648, 285, 14, '255,190,90', .7); }
+  P('g_lantern', 'garden', 628, 352, { r: 22, lift: 24, fx: 'spark', zh: '石灯笼', lamp: [628, 320, 58], draw(g, env, k, on) {
+    g.save(); g.translate(628, 352); g.scale(1.3, 1.3); K.stoneLantern(g, 0, 0, env.winter); g.restore();
+    if (on) { rect(g, 624, 312, 8, 9, '#ffd27a'); glow(g, 628, 317, 14, '255,190,90', .7); }
   } });
 
   P('g_bamboo', 'garden', 848, 372, { r: 24, lift: 34, fx: 'leaves', zh: '细竹丛', draw(g, env, k) {
@@ -105,30 +105,30 @@
     const sw = bounce(k, 1.6) * 3; path(g, [[853, 473], [853 + sw, 481]], '#d8c49a', 1); ell(g, 853 + sw, 483, 2.6, 2.6, '#d7a84a');
   } });
 
-  P('g_frog', 'garden', 680, 214, { r: 18, lift: 8, fx: 'splash', zh: '石上青蛙', draw(g, env, k) {
-    K.rock(g, 680, 214, 13, 8, env.season);
-    const jump = k < 1 ? Math.sin(k * Math.PI) : 0, x = 679 - jump * 26, y = 204 - jump * 26;
-    if (env.winter && !jump) { snow(g, env, 679, 206, 9, 3); return; }
+  P('g_frog', 'garden', 614, 300, { r: 18, lift: 8, fx: 'splash', zh: '石上青蛙', draw(g, env, k) {
+    K.rock(g, 614, 300, 13, 8, env.season);
+    const jump = k < 1 ? Math.sin(k * Math.PI) : 0, x = 613 - jump * 22, y = 290 - jump * 30;
+    if (env.winter && !jump) { snow(g, env, 613, 292, 9, 3); return; }
     ell(g, x, y, 7, 5, '#5f9a48'); ell(g, x + 1, y + 2, 4.5, 2.4, '#cde08a');
     for (const d of [-3.4, 3.4]) { ell(g, x + d, y - 4.4, 2.4, 2.4, '#6fae54'); ell(g, x + d, y - 4.7, 1, 1.2, '#1e140e'); }
     if (Math.sin(env.t * 1.3) > .85 && !jump) ell(g, x - 2, y + 1, 4, 3.6, 'rgba(240,245,210,.85)');
   } });
 
-  P('g_turtle', 'garden', 698, 252, { r: 20, lift: 6, fx: 'hearts', zh: '晒背的龟', draw(g, env, k) {
+  P('g_turtle', 'garden', 576, 312, { r: 20, lift: 6, fx: 'hearts', zh: '晒背的龟', draw(g, env, k) {
     const neck = k < 3 ? 5 * Math.sin(Math.min(1, k / 3) * Math.PI) : 0;
-    shadow(g, 698, 255, 18, 6);
-    for (const [dx, dy] of [[-9, 2], [7, 2], [-5, 4], [4, 4]]) ell(g, 698 + dx, 250 + dy, 3, 2.4, '#7a8a52');
-    ell(g, 710 + neck, 247 - neck * .4, 4.6, 3.8, '#8a9a5c'); ell(g, 712 + neck, 246 - neck * .4, .9, .9, '#1e140e');
-    g.beginPath(); g.ellipse(698, 249, 12, 9, 0, Math.PI, TAU); g.closePath(); fill(g, '#5d6b38');
-    for (const [dx, dy] of [[-5, -3], [1, -6], [6, -3]]) ell(g, 698 + dx, 249 + dy, 2.6, 2, '#8c9a54');
-    path(g, [[686, 249], [710, 249]], '#3f4a24', 2);
+    shadow(g, 576, 315, 18, 6);
+    for (const [dx, dy] of [[-9, 2], [7, 2], [-5, 4], [4, 4]]) ell(g, 576 + dx, 310 + dy, 3, 2.4, '#7a8a52');
+    ell(g, 588 + neck, 307 - neck * .4, 4.6, 3.8, '#8a9a5c'); ell(g, 590 + neck, 306 - neck * .4, .9, .9, '#1e140e');
+    g.beginPath(); g.ellipse(576, 309, 12, 9, 0, Math.PI, TAU); g.closePath(); fill(g, '#5d6b38');
+    for (const [dx, dy] of [[-5, -3], [1, -6], [6, -3]]) ell(g, 576 + dx, 309 + dy, 2.6, 2, '#8c9a54');
+    path(g, [[564, 309], [588, 309]], '#3f4a24', 2);
   } });
 
-  P('g_fishfood', 'garden', 646, 254, { r: 18, lift: 14, fx: 'crumbs', zh: '鱼食匣', draw(g, env, k) {
-    shadow(g, 646, 256, 14, 4);
-    path(g, [[646, 254], [646, 240]], '#5b3f2c', 3.4); rr(g, 635, 232, 22, 11, 2, '#8a6445'); rect(g, 635, 232, 22, 3, '#b88a57');
-    g.save(); g.translate(636, 232); g.rotate(k < 1.5 ? -Math.sin(k / 1.5 * Math.PI) * .7 : 0); rect(g, -1, -3, 24, 3.4, '#6a4a30'); g.restore();
-    text(g, '餌', 646, 242, 8, '#f6eed9');
+  P('g_fishfood', 'garden', 622, 262, { r: 18, lift: 14, fx: 'crumbs', zh: '鱼食匣', draw(g, env, k) {
+    shadow(g, 622, 264, 14, 4);
+    path(g, [[622, 262], [646, 240]], '#5b3f2c', 3.4); rr(g, 611, 240, 22, 11, 2, '#8a6445'); rect(g, 611, 240, 22, 3, '#b88a57');
+    g.save(); g.translate(612, 240); g.rotate(k < 1.5 ? -Math.sin(k / 1.5 * Math.PI) * .7 : 0); rect(g, -1, -3, 24, 3.4, '#6a4a30'); g.restore();
+    text(g, '餌', 622, 250, 8, '#f6eed9');
   } });
 
   P('g_go', 'garden', 272, 446, { r: 30, lift: 12, fx: 'spark', zh: '石桌棋盘', draw(g, env, k) {

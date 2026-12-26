@@ -212,6 +212,6 @@ Task: richer garden art; many more small objects and clickable elements on all m
 Plan (one commit + push each). Code decides what a click does; no new resident action ids.
 - [x] W6-1 backend: `props.py` (clickable objects -> micro-event residents see, items, zone state, per-tick cooldown), `POST /api/gardener/interact`, tests
 - [x] W6-2 `static/props.js`: hover / click / particles / discovery counter + new objects on all three maps
-- [ ] W6-3 `static/garden.js`: repaint the garden (ground, paths, wall, trees, pond, buildings) with mapkit brushes
+- [x] W6-3 `static/garden.js`: repaint the garden (ground, paths, wall, trees, pond, buildings) with mapkit brushes
 - [ ] W6-4 town / mountain polish
 - [ ] W6-5 check day/night/rain/winter/phone, console, fps; docs (AGENTS / README)

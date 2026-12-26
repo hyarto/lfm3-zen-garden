@@ -18,7 +18,7 @@
     noticeboard: [[-44, 30], [42, 32], [0, 46], [-86, 18], [80, 16], [4, 76]],
     gallery_easel: [[-52, 30], [52, 32], [-4, 56], [-96, 16], [90, 6], [52, 68]],
   };
-  const LIGHTS = [[332, 342, 52], [462, 342, 52], [120, 398, 46], [392, 262, 40], [686, 470, 50], [70, 214, 44], [610, 408, 38]];
+  const LIGHTS = [[336, 354, 52], [462, 354, 52], [120, 398, 46], [396, 270, 52], [690, 478, 50], [70, 214, 44], [610, 408, 38]];
   const PHASE = { // sky top, sky bottom, ground, moss, ambient tint (multiply), darkness
     dawn: ['#3d4466', '#d99a86', '#596552', '#4d6647', [236, 205, 205], 0.35],
     morning: ['#7ea3b5', '#dbe3d3', '#6e7a5c', '#587a4a', [255, 252, 242], 0],
@@ -48,7 +48,6 @@
   const rand = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(1234);
   const R = (a, b) => a + rand() * (b - a);
   const specks = Array.from({ length: 1500 }, () => [R(0, W), R(70, H), R(0.5, 1.8), rand()]);
-  const tufts = Array.from({ length: 150 }, () => [R(0, W), R(84, H), R(3, 7), R(-1, 1)]);
   const leaves = Array.from({ length: 90 }, () => [R(-1, 1), R(-1, 1), R(2.5, 5), rand()]);
   const stars = Array.from({ length: 70 }, () => [R(0, W), R(2, 62), R(0.4, 1.3), R(0, TAU)]);
   const flakes = Array.from({ length: 90 }, () => ({ x: R(0, W), y: R(0, H), ph: R(0, TAU), z: R(0.6, 1.4) }));
@@ -77,100 +76,7 @@
   const seasonNow = () => SEASON[Math.floor(((state?.sim_day || 1) - 1) / 7) % 4];
   const wet = () => state?.weather === 'rain' || state?.weather === 'sunshower';
 
-  // ---------------------------------------------------------------- static background (cached)
-  function rock(g, x, y, rx, ry) {
-    ell(g, x + 3, y + ry * 0.6, rx * 1.1, ry * 0.55, 'rgba(0,0,0,.28)');
-    poly(g, [[x - rx, y + ry * .5], [x - rx * .7, y - ry * .6], [x - rx * .1, y - ry], [x + rx * .6, y - ry * .7], [x + rx, y + ry * .4], [x + rx * .3, y + ry * .75], [x - rx * .5, y + ry * .75]], '#5b625f');
-    poly(g, [[x - rx * .7, y - ry * .6], [x - rx * .1, y - ry], [x + rx * .6, y - ry * .7], [x + rx * .1, y - ry * .35]], '#7a817b');
-    ell(g, x - rx * .25, y - ry * .65, rx * .42, ry * .2, '#6d8a4a', -0.2);
-  }
-
-  function canopy(g, x, y, r, season, trunk = true) {
-    if (trunk) {
-      ell(g, x + 8, y + r * 1.25, r * .9, r * .25, 'rgba(0,0,0,.25)');
-      path(g, [[x + 2, y + r * 1.25], [x - 3, y + r * .5], [x + 4, y]], '#4a3628', Math.max(4, r / 6));
-      path(g, [[x - 2, y + r * .55], [x - r * .5, y]], '#4a3628', 3);
-    }
-    for (const [lx, ly, s, c] of leaves) ell(g, x + lx * r, y + ly * r * .62, s * r / 26, s * r / 34, season.leaf[Math.floor(c * 3)]);
-  }
-
-  function ridge(g, base, amp, col, seed) {
-    g.beginPath(); g.moveTo(0, 90);
-    for (let x = 0; x <= W; x += 22) g.lineTo(x, base - Math.abs(Math.sin(x * 0.011 + seed) + Math.sin(x * 0.027 + seed * 3) * .45) * amp);
-    g.lineTo(W, 90); g.closePath(); fill(g, col);
-  }
-
-  function paintBackground(g, phase) {
-    const [top, low, ground, moss] = PHASE[phase], season = seasonNow(), winter = season.zh === '冬';
-    let gr = g.createLinearGradient(0, 0, 0, 72);
-    gr.addColorStop(0, top); gr.addColorStop(1, low); g.fillStyle = gr; g.fillRect(0, 0, W, 72);
-    ridge(g, 62, 26, 'rgba(62,76,96,.45)', 1.3);
-    ridge(g, 68, 17, 'rgba(36,50,60,.7)', 4.1);
-    g.fillStyle = winter ? '#8d979b' : ground; g.fillRect(0, 70, W, H - 70);
-    for (let i = 0; i < 38; i++) { // ink-wash moss patches
-      const [x, y] = specks[i * 7], rr = 30 + specks[i * 11][2] * 34;
-      gr = g.createRadialGradient(x, y, 4, x, y, rr);
-      gr.addColorStop(0, winter ? 'rgba(235,240,244,.55)' : moss + 'cc'); gr.addColorStop(1, winter ? 'rgba(235,240,244,0)' : moss + '00');
-      g.fillStyle = gr; ell(g, x, y, rr * 1.4, rr * .8); g.fill();
-    }
-    for (const [x, y, r, v] of specks) ell(g, x, y, r, r * .7, v > .5 ? 'rgba(255,250,225,.10)' : 'rgba(10,15,10,.16)');
-    for (const [x, y, h, k] of tufts) {
-      g.strokeStyle = winter ? 'rgba(120,128,120,.7)' : 'rgba(150,178,100,.55)'; g.lineWidth = 1;
-      g.beginPath(); g.moveTo(x - 3, y - h * .7); g.lineTo(x, y); g.lineTo(x + k, y - h); g.moveTo(x, y); g.lineTo(x + 4, y - h * .6); g.stroke();
-    }
-    // garden wall with tiled cap
-    g.fillStyle = '#b9ab90'; g.fillRect(0, 66, W, 14);
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, 80, W, 4);
-    g.fillStyle = winter ? '#e9eef1' : '#343c42'; g.fillRect(0, 60, W, 7);
-    for (let x = 0; x < W; x += 11) ell(g, x + 5, 67, 4.5, 3, '#2a3136');
-    // stepping stones from the central hub
-    for (const [ax, ay] of Object.values(AT)) {
-      const d = Math.hypot(ax - HUB.x, ay + 36 - HUB.y), n = Math.floor(d / 24);
-      for (let i = 1; i < n; i++) {
-        const k = i / n, x = HUB.x + (ax - HUB.x) * k + Math.sin(i * 2.1) * 5, y = HUB.y + (ay + 36 - HUB.y) * k + Math.cos(i * 1.7) * 3;
-        ell(g, x + 1, y + 2, 9, 5.5, 'rgba(0,0,0,.25)', Math.sin(i) * .4);
-        ell(g, x, y, 9, 5.5, '#a3a190', Math.sin(i) * .4);
-      }
-    }
-    // trees and rocks framing the courtyard
-    canopy(g, 44, 118, 46, season); canopy(g, 842, 224, 40, season); canopy(g, 286, 462, 44, season);
-    canopy(g, 36, 492, 36, season, false); canopy(g, 846, 512, 44, season, false); canopy(g, 562, 80, 24, SEASON[1]);
-    rock(g, 326, 500, 22, 14); rock(g, 352, 510, 11, 8); rock(g, 812, 420, 18, 13); rock(g, 36, 300, 16, 11);
-    // small stream and lotus basin
-    ell(g, 794, 472, 30, 15, '#5b625f'); ell(g, 794, 470, 23, 10, '#2c5866');
-    for (const [x, y] of LIGHTS.slice(0, 2).concat([LIGHTS[4], LIGHTS[5]])) stoneLantern(g, x, y);
-    paintSand(g);
-    paintPondBed(g);
-  }
-
-  function stoneLantern(g, x, y) {
-    ell(g, x + 3, y + 22, 13, 4, 'rgba(0,0,0,.3)');
-    box(g, x - 8, y + 16, 16, 6, 2, '#8b8d83'); box(g, x - 3, y + 6, 6, 12, 1, '#a3a498');
-    box(g, x - 8, y - 6, 16, 13, 2, '#989a8f'); box(g, x - 4, y - 3, 8, 7, 1, '#5a4a2a');
-    poly(g, [[x - 13, y - 5], [x, y - 15], [x + 13, y - 5]], '#6c6f68'); ell(g, x, y - 15, 3, 3, '#8b8d83');
-  }
-
-  function paintSand(g) {
-    const s = zoneState('sand_court').sand, rain = s === 'rain_washed';
-    box(g, 108, 96, 226, 140, 10, 'rgba(0,0,0,.28)');
-    box(g, 104, 90, 228, 142, 8, '#6a5138');
-    box(g, 110, 96, 216, 130, 4, rain ? '#a8a595' : '#ded6bd');
-    g.save(); box(g, 110, 96, 216, 130, 4); g.clip();
-    if (rain) {
-      for (let i = 0; i < 40; i++) { const [x, y, r] = specks[i * 3 + 5]; ell(g, 114 + x % 208, 100 + y % 122, r * 5, r * 2.2, 'rgba(90,100,100,.22)'); }
-    } else {
-      const groove = draw => { g.beginPath(); draw(); line(g, 'rgba(120,105,75,.42)', 1.3); g.save(); g.translate(0, 1.7); g.beginPath(); draw(); line(g, 'rgba(255,252,238,.75)', 1); g.restore(); };
-      for (let y = 101; y < 226; y += 8) groove(() => { g.moveTo(110, y); for (let x = 110; x <= 326; x += 12) g.lineTo(x, y + Math.sin(x * .045) * 2.4); });
-      ell(g, 190, 150, 46, 32, '#ded6bd'); ell(g, 278, 184, 34, 24, '#ded6bd');
-      if (s === 'raked_spiral') groove(() => { for (let a = 0; a < 26; a += .15) { const r = 8 + a * 1.5; g.lineTo(190 + Math.cos(a) * r * 1.15, 150 + Math.sin(a) * r * .75); } });
-      else for (let i = 0; i < 4; i++) groove(() => g.ellipse(190, 150, 24 + i * 7.5, 15 + i * 5.5, 0, 0, TAU));
-      for (let i = 0; i < 3; i++) groove(() => g.ellipse(278, 184, 15 + i * 7, 10 + i * 5, 0, 0, TAU));
-    }
-    if (s === 'footprinted') for (let i = 0; i < 9; i++) ell(g, 130 + i * 21, 204 - i * 9 + (i % 2) * 9, 5.5, 3.2, 'rgba(95,75,50,.6)', -.4);
-    g.restore();
-    rock(g, 186, 148, 20, 16); rock(g, 208, 156, 10, 8); rock(g, 278, 182, 14, 12);
-  }
-
+  // ---------------------------------------------------------------- animated scenery
   function pondShape(g, grow) {
     g.beginPath();
     for (let i = 0; i <= 40; i++) {
@@ -180,15 +86,6 @@
     }
     g.closePath();
   }
-  function paintPondBed(g) {
-    pondShape(g, 9); fill(g, '#55594f');
-    for (let i = 0; i < 30; i++) {
-      const a = i / 30 * TAU, k = 1 + Math.sin(a * 3 + 1) * .06 + Math.sin(a * 5) * .035;
-      ell(g, 548 + Math.cos(a) * 121 * k, 156 + Math.sin(a) * 67 * k, 8 + (i % 3) * 3, 5 + (i % 2) * 2, i % 2 ? '#8a8d80' : '#73776c', Math.atan2(Math.cos(a) * 67, -Math.sin(a) * 121));
-    }
-  }
-
-  // ---------------------------------------------------------------- animated scenery
   function pond(night) {
     const g = ctx;
     pondShape(g, 0);
@@ -234,116 +131,6 @@
     arch(-14, '#c95744', 3.5); g.lineCap = 'butt';
   }
 
-  function roof(g, cx, y, w, h, col, season) {
-    g.beginPath(); g.moveTo(cx - w / 2 - 10, y + h - 4);
-    g.quadraticCurveTo(cx - w / 2 + 14, y + h - 9, cx - w * .24, y); g.lineTo(cx + w * .24, y);
-    g.quadraticCurveTo(cx + w / 2 - 14, y + h - 9, cx + w / 2 + 10, y + h - 4);
-    g.quadraticCurveTo(cx, y + h + 7, cx - w / 2 - 10, y + h - 4); g.closePath(); fill(g, col);
-    g.save(); g.clip();
-    for (let x = -w / 2; x <= w / 2; x += 9) path(g, [[cx + x * .45, y], [cx + x * 1.12, y + h + 6]], 'rgba(0,0,0,.25)', 2);
-    if (season.zh === '冬') { g.fillStyle = 'rgba(240,245,248,.82)'; g.fillRect(cx - w, y, w * 2, h * .45); }
-    g.restore();
-    box(g, cx - w * .27, y - 4, w * .54, 6, 3, '#232a2e');
-  }
-
-  function teaPavilion() {
-    const g = ctx, st = zoneState('tea_pavilion'), s = seasonNow();
-    ell(g, 398, 338, 74, 15, 'rgba(0,0,0,.3)');
-    box(g, 332, 296, 128, 34, 4, '#8a6445'); box(g, 332, 326, 128, 8, 2, '#57402d');
-    for (let x = 342; x < 456; x += 13) path(g, [[x, 298], [x, 326]], 'rgba(40,25,15,.35)', 1);
-    for (const x of [340, 452]) box(g, x - 3, 244, 6, 80, 1, '#5b3f2c');
-    box(g, 370, 290, 52, 16, 3, '#4a3224'); // low table
-    ell(g, 388, 291, 10, 8, '#262a2c'); box(g, 384, 280, 8, 4, 2, '#3b4144'); path(g, [[396, 289], [405, 284]], '#262a2c', 3);
-    for (let i = 0; i < Math.min(st.cups || 3, 4); i++) ell(g, 403 + i * 6, 296 + (i % 2) * 3, 2.8, 2.4, '#d9c7a3');
-    if (st.tea_pot && !['cold', 'empty'].includes(st.tea_pot)) for (let i = 0; i < 3; i++) {
-      const k = (t * .45 + i / 3) % 1, y = 278 - k * 30, x = 388 + Math.sin(k * 6 + i * 2) * 5 + i * 3;
-      ell(g, x, y, 2 + k * 4, 3 + k * 4, `rgba(255,250,240,${.34 * (1 - k)})`);
-    }
-    roof(g, 396, 222, 140, 34, '#3f5b55', s);
-  }
-
-  function bamboo(back) {
-    const g = ctx, st = zoneState('bamboo_path'), windy = state?.weather === 'breeze' || wet() ? 2.4 : 1;
-    const xs = back ? [668, 692, 716, 742, 766, 788, 806] : [648, 800, 818];
-    xs.forEach((x, i) => {
-      const base = back ? 318 + (i % 3) * 7 : 350 + i * 5, top = base - (back ? 118 : 138) - (i * 23) % 26;
-      const sway = Math.sin(t * 1.3 + x) * 3 * windy;
-      let px = x, py = base;
-      for (let j = 1; j <= 5; j++) {
-        const k = j / 5, nx = x + sway * k * k, ny = base + (top - base) * k;
-        path(g, [[px, py], [nx, ny + 2]], back ? '#47785a' : '#5f9a68', back ? 4 : 5.5);
-        path(g, [[nx - 3.5, ny + 1], [nx + 3.5, ny + 1]], '#a8c98a', 1.6);
-        if (j > 2) for (const d of [-1, 1]) ell(g, nx + d * (9 + (j + i) % 3 * 2), ny + 3 + d * 2, 9, 2.3, back ? '#4f8760' : '#76ad6c', d * .45 + Math.sin(t * 2 * windy + i + j) * .09);
-        px = nx; py = ny;
-      }
-    });
-    if (back) { // wind chime on a crooked branch
-      path(g, [[690, 240], [722, 228], [750, 238]], '#4a3628', 3.5);
-      const swing = st.chime === 'tangled' ? .5 : Math.sin(t * (st.chime === 'chiming' ? 5 : 1.4)) * (st.chime === 'chiming' ? .28 : .08);
-      g.save(); g.translate(728, 230); g.rotate(swing);
-      path(g, [[0, 0], [0, 10]], '#ccc', 1); ell(g, 0, 14, 7, 6, '#c89b3c');
-      for (const d of [-5, 0, 5]) path(g, [[d, 18], [d, 30 + (d ? 0 : 6)]], '#e0bd6a', 2);
-      box(g, -3, 39, 6, 13, 1, '#f1e6c8'); g.restore();
-      if (st.chime === 'chiming') for (let i = 0; i < 3; i++) {
-        const k = (t * .8 + i / 3) % 1;
-        g.font = '12px serif'; g.fillStyle = `rgba(255,226,150,${1 - k})`; g.fillText('♪', 740 + i * 9, 248 - k * 34);
-      }
-    }
-  }
-
-  function bookHut(dark) {
-    const g = ctx, lit = zoneState('book_hut').lantern === 'lit' || dark > .4;
-    ell(g, 142, 428, 68, 12, 'rgba(0,0,0,.32)');
-    box(g, 90, 362, 104, 62, 3, '#76553c');
-    for (let y = 372; y < 422; y += 10) path(g, [[90, y], [194, y]], 'rgba(40,22,12,.35)', 1);
-    const win = lit ? '#ffd27a' : '#3b4a52';
-    for (const x of [100, 164]) { box(g, x, 376, 22, 24, 2, win); path(g, [[x + 11, 376], [x + 11, 400]], '#3d2b1e', 1.5); path(g, [[x, 388], [x + 22, 388]], '#3d2b1e', 1.5); }
-    box(g, 130, 380, 26, 44, 2, '#3d2b1e'); ell(g, 151, 402, 2, 2, '#d7a84a');
-    roof(g, 142, 326, 126, 42, '#4b4a52', seasonNow());
-    for (let i = 0; i < 4; i++) box(g, 198, 418 - i * 5, 17 - (i % 2) * 3, 4, 1, ['#8d4b43', '#4b6a7a', '#b39a62', '#56704c'][i]);
-  }
-
-  function veranda() {
-    const g = ctx, n = zoneState('rain_veranda').umbrellas ?? 2;
-    ell(g, 580, 470, 90, 12, 'rgba(0,0,0,.3)');
-    poly(g, [[506, 428], [648, 428], [662, 462], [494, 462]], '#90694a');
-    for (let i = 0; i <= 8; i++) path(g, [[506 + i * 17.7, 428], [494 + i * 21, 462]], 'rgba(45,28,16,.35)', 1);
-    box(g, 494, 461, 168, 8, 2, '#5b3f2c');
-    for (const [x, c] of [[534, '#8d4b43'], [580, '#4b6a7a'], [624, '#8a7a45']]) { ell(g, x, 449, 16, 7.5, c); ell(g, x, 447, 11, 4.5, 'rgba(255,255,255,.1)'); }
-    for (const x of [510, 646]) box(g, x - 3, 388, 6, 44, 1, '#5b3f2c');
-    roof(g, 578, 366, 150, 30, '#554b44', seasonNow());
-    for (let i = 0; i < n; i++) {
-      const x = 668 + i * 11;
-      path(g, [[x, 458], [x + 5, 408]], '#6a4a30', 2.2); poly(g, [[x + 6, 412], [x - 2, 440], [x + 9, 441]], i ? '#4b6a7a' : '#b9493a');
-    }
-    if (wet()) for (let i = 0; i < 9; i++) { const k = (t * 1.4 + i * .31) % 1; ell(g, 506 + i * 18, 398 + k * 70, 1.1, 2.6, `rgba(190,225,250,${.8 - k * .6})`); }
-  }
-
-  function noticeboard() {
-    const g = ctx;
-    ell(g, 390, 132, 46, 7, 'rgba(0,0,0,.3)');
-    for (const x of [354, 420]) box(g, x, 84, 6, 48, 1, '#4f3826');
-    box(g, 350, 88, 80, 34, 3, '#8a6445');
-    const n = Math.min(state?.notices?.length || 1, 5);
-    for (let i = 0; i < n; i++) {
-      g.save(); g.translate(361 + i * 14.5, 104 + (i % 2) * 2); g.rotate(Math.sin(i * 4) * .12 + Math.sin(t * 2 + i) * .02);
-      box(g, -6, -10, 12, 19, 1, i === 0 ? '#fff3c4' : '#e9dfc6');
-      for (let j = -5; j < 6; j += 3.5) path(g, [[-4, j], [3, j]], 'rgba(60,50,40,.5)', .8);
-      ell(g, 0, -9, 1.6, 1.6, '#b9493a'); g.restore();
-    }
-    roof(g, 390, 72, 92, 15, '#3b4347', seasonNow());
-  }
-
-  function easel() {
-    const g = ctx, has = state?.items.some(i => i.zone_id === 'gallery_easel' && i.image_path);
-    ell(g, 752, 146, 30, 6, 'rgba(0,0,0,.3)');
-    path(g, [[726, 146], [752, 76], [778, 146]], '#76553c', 4); path(g, [[752, 80], [756, 140]], '#5b3f2c', 3);
-    box(g, 728, 88, 48, 36, 2, '#4f3826'); box(g, 731, 91, 42, 30, 1, '#efe6cf');
-    if (has) { ell(g, 763, 99, 5, 5, '#e07b2f'); poly(g, [[731, 121], [746, 100], [756, 112], [763, 106], [773, 121]], '#47785a'); }
-    else path(g, [[737, 112], [748, 104], [757, 109], [767, 101]], 'rgba(60,60,60,.35)', 1.5);
-    path(g, [[726, 126], [778, 126]], '#76553c', 4);
-  }
-
   // ---------------------------------------------------------------- shadows, poses, action animations
   // the light comes from where celestial() draws the sun / moon, so shadows swing across the day
   function lightDir() {
@@ -362,7 +149,7 @@
     g.fillStyle = gr; ell(g, 0, 0, ry, ry); g.fill(); g.restore();
   }
   const STRUCTURES = [[396, 334, 140, 100], [142, 426, 124, 88], [578, 466, 164, 80], [390, 132, 88, 56], [752, 146, 56, 60],
-    [44, 172, 70, 90], [842, 270, 64, 78], [286, 508, 66, 84], [728, 350, 90, 90]];
+    [44, 184, 60, 80], [848, 248, 58, 74], [40, 549, 62, 80], [228, 552, 54, 70], [728, 350, 90, 90]];
 
   const NOT_TURNS = ['reply', 'whisper', 'look_around', 'find_clue', 'solve_mystery', 'shift_report'];
   function activity(r) {
@@ -429,7 +216,7 @@
   // ---------------------------------------------------------------- living ecology, clues, cluster sky
   function ecology() {
     const g = ctx, e = state?.ecology || {};
-    if (e.moss) for (const [x, y, r] of [[182, 138, 17], [208, 151, 9], [276, 174, 13], [324, 492, 18], [810, 410, 15]]) {
+    if (e.moss) for (const [x, y, r] of [[182, 138, 17], [208, 151, 9], [276, 174, 13], [322, 492, 18], [812, 282, 15]]) {
       for (let i = 0; i < e.moss * 5; i++) { const [lx, ly] = leaves[(i * 7 + x) % 90]; ell(g, x + lx * r, y + ly * r * .45, 3 + e.moss, 2 + e.moss * .5, i % 2 ? '#6d9a45' : '#86ad52'); }
     }
     const blooms = [[520, 190], [566, 112], [604, 188], [496, 128], [586, 200], [452, 164], [642, 176], [538, 204], [610, 114]];
@@ -577,11 +364,9 @@
     amb = amb.map((v, i) => v + (target[i] - v) * Math.min(1, dt * 1.2));
     g.globalCompositeOperation = 'multiply';
     const tint = `rgb(${amb[0] | 0},${amb[1] | 0},${amb[2] | 0})`;
-    if (others[window.curMap]) { // those maps have tall skies: fade the tint in instead of a hard edge at the garden wall
-      const sk = g.createLinearGradient(0, 0, 0, 150);
-      sk.addColorStop(0, `rgb(${(amb[0] + 255) / 2 | 0},${(amb[1] + 255) / 2 | 0},${(amb[2] + 255) / 2 | 0})`); sk.addColorStop(1, tint);
-      g.fillStyle = sk; g.fillRect(0, 0, W, H);
-    } else { g.fillStyle = tint; g.fillRect(0, 60, W, H - 60); }
+    const sk = g.createLinearGradient(0, 0, 0, 150); // fade the tint in from the sky: no hard edge at the horizon
+    sk.addColorStop(0, `rgb(${(amb[0] + 255) / 2 | 0},${(amb[1] + 255) / 2 | 0},${(amb[2] + 255) / 2 | 0})`); sk.addColorStop(1, tint);
+    g.fillStyle = sk; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
     if (amb[3] > .05) {
       (others[window.curMap]?.lights || LIGHTS).forEach(([x, y, rad], i) => {
@@ -590,7 +375,7 @@
         gr.addColorStop(0, `rgba(255,170,70,${.52 * amb[3]})`); gr.addColorStop(.5, `rgba(255,130,50,${.16 * amb[3]})`); gr.addColorStop(1, 'rgba(255,120,40,0)');
         g.fillStyle = gr; ell(g, x, y, rr, rr); g.fill();
       });
-      for (const [x, y] of others[window.curMap] ? [] : [[111, 388], [175, 388]]) { g.fillStyle = `rgba(255,190,90,${.3 * amb[3]})`; g.fillRect(x - 11, y - 12, 22, 24); }
+      for (const [x, y] of others[window.curMap] ? [] : [[110, 390], [176, 390]]) { g.fillStyle = `rgba(255,190,90,${.3 * amb[3]})`; g.fillRect(x - 11, y - 12, 22, 24); }
       for (const f of flies) {
         const x = f.x + Math.sin(t * .37 + f.ph) * f.r, y = f.y + Math.cos(t * .53 + f.ph * 2) * f.r * .6;
         const a = Math.max(0, Math.sin(t * 1.7 + f.ph)) * amb[3];
@@ -739,7 +524,7 @@
     const phase = PHASE[state?.phase] ? state.phase : 'morning';
     const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state, window.curMap, wet()].join();
     if (window.curMap !== shownMap) { shownMap = window.curMap; fadeFrom = t; amb = null; }
-    const other = others[window.curMap];
+    const other = others[window.curMap], art = other || window.ZEN_GARDEN;
     const env = () => ({ t, dt, dpr, ctx: ctx2, phase, zoneState, dark: PHASE[phase][5], top: PHASE[phase][0], low: PHASE[phase][1],
       season: SEASON.indexOf(seasonNow()), winter: seasonNow().zh === '冬', wet: wet(), weather: state?.weather,
       count: id => state?.residents.filter(r => r.zone_id === id && !walk[r.id]?.moving).length || 0 });
@@ -750,25 +535,25 @@
         const g = c.getContext('2d');
         g.setTransform(dpr, 0, 0, dpr, 0, 0); paint(g); return c;
       };
-      cache = layer(cache, g => (other ? other.background(g, env()) : paintBackground(g, phase)));
-      if (other) skyCache = layer(skyCache, g => other.sky(g, env()));
+      cache = layer(cache, g => art.background(g, env()));
+      skyCache = layer(skyCache, g => art.sky(g, env()));
       cacheKey = key;
     }
     ctx2.setTransform(1, 0, 0, 1, 0, 0);
-    if (other) { // the sun and moon set behind the mountains: sky, then them, then the land
-      ctx2.drawImage(skyCache, 0, 0);
-      ctx2.setTransform(dpr, 0, 0, dpr, 0, 0); celestial(PHASE[phase][5]);
-      ctx2.setTransform(1, 0, 0, 1, 0, 0);
-    }
+    // the sun and moon set behind the mountains: sky, then them, then the land
+    ctx2.drawImage(skyCache, 0, 0);
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0); celestial(PHASE[phase][5]);
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
     ctx2.drawImage(cache, 0, 0);
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx2.textAlign = 'center';
     const dark = PHASE[phase][5];
-    if (other) other.animate?.(env()); else pond(dark > .5);
+    if (!other) pond(dark > .5);
+    art.animate?.(env());
     if (state) { if (!other) rakeTrail(); stepWalkers(); if (!other) ecology(); }
     for (const [x, y, w, h] of other ? other.footprints : STRUCTURES) castShadow(ctx2, x, y, w, h);
     // painter's order: whatever is lower on screen is drawn later
-    const scene = other ? other.scene(env()) : [[124, noticeboard], [140, easel], [300, () => bamboo(true)], [320, teaPavilion], [352, () => bamboo(false)], [420, () => bookHut(dark)], [432, veranda]];
+    const scene = art.scene(env());
     if (state) {
       scene.push(...window.ZenProps.entries(env()));
       state.residents.forEach((r, i) => { const p = resPos[r.id]; if (p && here(r.zone_id)) scene.push([p.y + 14, () => figure(r, p, i)]); });
@@ -799,7 +584,6 @@
           sparkle(at[0] - 30 + (it.id * 23) % 60, at[1] + 54, it.origin === 'clue' ? '150,220,255' : '255,214,110', it.id);
       }
     }
-    if (!other) celestial(dark);
     const v = ctx2.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 560);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.38)');
     ctx2.fillStyle = v; ctx2.fillRect(0, 0, W, H);
