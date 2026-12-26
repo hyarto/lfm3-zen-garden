@@ -225,3 +225,13 @@ Plan (one commit + push each). Code decides what a click does; no new resident a
 - S8: Linux, mock backend + headless Chromium (desktop, 390px, dusk rain, winter, autumn night). All clickables hit on
   desktop and phone width, no console errors, 60 fps. Not run against a real model. `pkill -f uvicorn...` from the same
   command line kills its own shell: restart the dev server from a script file.
+
+## Wave 7 — Editable profiles, new residents, goals
+Task: 居民档案允许编辑；允许增加新的居民；为居民设置目标/目的。
+Plan (one commit + push each). Trap found: seed residents' prompt persona comes from `intervention.FACETS`,
+not the DB — an edited profile must bypass it.
+- [ ] W7-1 backend: edit profile (`residents.py`, `PATCH /api/residents/{id}`), edited persona reaches the prompt, tests
+- [ ] W7-2 backend: create with the full profile (zh/en, role, quirk), unique names, tests
+- [ ] W7-3 backend: goals (`goals.py`, `goals` table, prompt line, progress counted by code), tests
+- [ ] W7-4 UI: `static/profile.js` in 居民档案 (edit / new resident / goals)
+- [ ] W7-5 headless browser check, docs (README / AGENTS)
