@@ -224,7 +224,8 @@ ACTION_PATTERNS = {
     "chime": r"\b(?:repair(?:s|ed|ing)?|chimes?)\b|风铃",
     "cat": r"\b(?:pet(?:s|ted|ting)?|cat|mochi)\b|猫",
     "pick_up": r"\bpick(?:s|ed|ing)?[ _]up\b|捡|拿起",
-    "drop": r"\b(?:drop(?:s|ped|ping)?|place[sd]?|placing)\b|放下",
+    "drop": r"\b(?:drop(?:s|ped|ping)?(?! by| in\b)|(?:place[sd]?|placing)(?= (?:the|a|an|my|it|this|that|down)\b)"
+            r"|put(?:s|ting)? down)\b|放下",
 }
 
 
@@ -256,61 +257,72 @@ def move_target(action: str, valid_zones: set[str]) -> Optional[str]:
     return None
 
 
-def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
-    thought = ""
-    move = "stay"
-    action = "idle"
-    say = ""
-    for line in (raw or "").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        m = re.match(r"^(?:THOUGHT|内心独白|想法)\s*[:：]\s*(.+)$", line, re.I)
-        if m and not thought:
-            t_raw = m.group(1)
-            if "MOVE:" in t_raw:
-                t_raw, mv_tail = t_raw.split("MOVE:", 1)
-                mv = _clean_line(mv_tail).lower().replace(" ", "_")
-                if mv in valid_zones:
-                    move = mv
-            thought = _clean_line(t_raw)
-            continue
-        m = re.match(r"^(?:MOVE|移动|去向)\s*[:：]\s*(.+)$", line, re.I)
-        if m:
-            mv = _clean_line(m.group(1)).lower().replace(" ", "_")
-            if mv in valid_zones:
-                move = mv
-            else:
-                # substring match against valid zone ids
-                for z in valid_zones:
-                    if z in mv:
-                        move = z
-                        break
-            continue
-        m = re.match(r"^(?:ACTION|动作|行动)\s*[:：]\s*(.+)$", line, re.I)
-        if m:
-            action = _clean_line(m.group(1))
-            continue
-        m = re.match(r"^(?:SAY|发言|说话)\s*[:：]\s*(.+)$", line, re.I)
-        if m:
-            sv = _clean_line(m.group(1))
-            if sv.lower().rstrip(".。!！ ") in ("silent", "none", "nothing", "(silent)", "沉默", "无", "-"):
-                say = ""
-            else:
-                say = sv
-            continue
+# a small model also answers in markdown, or puts all four fields on one line
+_DECOR = re.compile(r"^[\s>#*\-•]+|\*\*|__(?=\W|$)")
+_INLINE_FIELD = re.compile(r"(?<=\S)[ \t]+(?=(?:MOVE|ACTION|SAY)\s*[:：])")
+_FIELD = r"^(?:{})\s*[:：]\s*(.*)$"
+_SILENT_SAY = ("", "silent", "none", "nothing", "沉默", "无", "-")
 
-    if not thought and raw.strip():
-        thought = _clean_line(raw.splitlines()[0])[:140]
-    target_zone = cur_zone if move == "stay" else move
-    if move == "stay":  # 2B often answers MOVE: stay + ACTION: walk_to_<zone>
-        target_zone = move_target(action, valid_zones) or cur_zone
+
+def _zone_in(text: str, valid_zones: set[str]) -> Optional[str]:
+    """The first zone a MOVE value mentions, by id or by either name. "stay ..." means stay."""
+    t = text.lower().replace("_", " ").strip()
+    if t.startswith(("stay", "留", "不动", "原地")):
+        return None
+    hits = []
+    for z in ZONES_SEED:
+        if z["id"] in valid_zones:
+            names = (z["id"].replace("_", " "), z["name_en"].lower(), z["name_zh"])
+            hits += [(t.find(n), z["id"]) for n in names if n in t]
+    return min(hits)[1] if hits else None
+
+
+def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict:
+    thought = first = action = say = ""
+    move = None
+    raw = raw or ""
+    if "<think>" in raw and "</think>" not in raw:  # cut off while still reasoning: nothing usable
+        raw = ""
+    raw = raw.split("</think>", 1)[-1]
+    for line in raw.splitlines():
+        line = _DECOR.sub("", line).strip()
+        for part in _INLINE_FIELD.split(line):
+            if not part:
+                continue
+            if m := re.match(_FIELD.format("THOUGHT|内心独白|想法"), part, re.I):
+                thought = thought or _clean_line(m.group(1))
+            elif m := re.match(_FIELD.format("MOVE|移动|去向"), part, re.I):
+                move = _zone_in(_clean_line(m.group(1)), valid_zones) or move
+            elif m := re.match(_FIELD.format("ACTION|动作|行动"), part, re.I):
+                action = _clean_line(m.group(1)) or action
+            elif m := re.match(_FIELD.format("SAY|发言|说话"), part, re.I):
+                say = _clean_line(m.group(1))
+                # "（SILENT）", "SILENT (keeps to herself)" are silence too
+                core = re.sub(r"[（(\[【][^）)\]】]*[）)\]】]", "", say).strip(" .。!！")
+                if core.lower() in _SILENT_SAY or say.strip("（()）[]【】 .。").lower() in _SILENT_SAY:
+                    say = ""
+            else:
+                first = first or _clean_line(part)
+
+    thought = thought or first[:140]
+    target_zone = move or move_target(action, valid_zones) or cur_zone  # 2B: MOVE: stay + walk_to_<zone>
     return {
         "thought": thought[:220],
         "target_zone": target_zone,
-        "action": action[:140],
+        "action": (action or "idle")[:140],
         "say": say[:220],
     }
+
+
+# menu templates a small model sometimes copies verbatim: "pin_note:<贴纸条>"
+_PLACEHOLDERS = {"short note", "short 1-line note", "一句短纸条", "一句纸条", "贴纸条",
+                 "name of a new garden ritual", "新仪式名"}
+
+
+def filled_in(text: str) -> str:
+    """What the model put into a <...> slot, or "" when it just copied the slot."""
+    text = (text or "").strip(" <>＜＞")
+    return "" if text.lower() in _PLACEHOLDERS else text
 
 
 VISION_TRIES = 3
@@ -713,6 +725,8 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
         walking = move_target(action_raw, set(zones_map)) == target_zone
         crafting = craft_intent(action_raw)
         ritual = mind.RITUAL_RE.search(action_raw)
+        if ritual and not filled_in(ritual.group(1)):
+            ritual = None
         kind = None if ritual else self._intent(action_raw, target_zone)
         times, result, note = 0, "ok", ""
         if kind:
@@ -734,7 +748,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 others = sorted(set(zones_map) - {target_zone})
                 self.db.set_kv("cat_zone", self.rng.choice(others))
         elif ritual:
-            name = _clean_line(ritual.group(1))[:60]
+            name = filled_in(_clean_line(ritual.group(1)))[:60]
             if name and len(self.db.query("SELECT name FROM rituals")) < 5:
                 hour = sim_clock(tick)[1]
                 self.db.execute("INSERT OR IGNORE INTO rituals VALUES(?,?,?,?,?)",
@@ -750,7 +764,7 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                 zones_map.update({z["id"]: z for z in self.db.list_zones()})
         elif al.startswith("pin_note") or "pin_note:" in al or "贴纸条" in al:
             m = re.search(r"(?:pin_note|贴纸条)\s*[:：]\s*(.+)$", action_raw, re.I)
-            note_txt = m.group(1).strip() if m else (say or res.get("last_thought") or "")
+            note_txt = filled_in(m.group(1)) or say if m else (say or res.get("last_thought") or "")
             if note_txt and mind.is_echo(note_txt[:220], [n["content"] for n in self.db.list_notices(limit=6)]):
                 act_type, act_detail = "read_notes", "found that note already pinned"
             elif note_txt:
