@@ -185,3 +185,17 @@ Linux without venv: `pip install --break-system-packages --target /tmp/pydeps -r
 ## Session log (cont.)
 - S6: refined Wave 3/4 on `MiniCPM5-2B` (AMD). Linux, mock + real remote model, headless Chromium (desktop + 390px).
   The model is a stand-in: nothing here has run on MLX yet.
+
+
+## Wave 5 — Town and mountain art overhaul (画质 + 元素 + polish)
+Task: bring 山下町 and 后山 up to (and past) the garden's quality, with many more map elements.
+Plan: split art into `static/mapkit.js` (shared brushes) + `static/town.js` + `static/mountain.js`;
+layered pipeline in `scene.js` for non-garden maps (sky → sun/moon → cached ground → animated water →
+y-sorted props + residents → weather → night tint → glow). No backend/prompt changes; anchors unchanged.
+- [ ] W5-1 mapkit + render layers (sky/back/animate/glow hooks, full-height night tint)
+- [ ] W5-2 town: four distinct shops, paved plaza, canal + bridge + watermill, props, animals, night glow
+- [ ] W5-3 mountain: layered peaks, waterfall + stream, quarry, terrace, gate, onsen, wildlife
+- [ ] W5-4 check seasons × phases × weather + phone, fps, console errors
+- [ ] W5-5 docs (AGENTS / README)
+Screenshot recipe (no Mac): mock server on :18300, then headless Chromium with `/api/state` rewritten
+(phase / weather / sim_day / resident zones) and `/api/stream` aborted; set `window.curMap`.
