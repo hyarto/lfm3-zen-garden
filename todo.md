@@ -247,8 +247,33 @@ not the DB — an edited profile must bypass it.
   retire). **Not run against a real model.** Test deps: `pip install --target /tmp/pydeps -r requirements.txt -r requirements-dev.txt`.
 
 ## Wave 8 — Agent loop audit (bugs and latent traps)
-Method: read the loop, reproduce each suspect with a test, fix, push one by one; real-model ticks on
-`MiniCPM5-2B` (AMD, 4 req/min) with every raw reply logged. Key stays in the environment.
+Method: read the loop, reproduce each suspect, fix, add a test, push one by one; real ticks on `MiniCPM5-2B`
+(AMD, 4 req/min) and on `LFM3-VL-2B` Q6_K GGUF (llama.cpp CPU, ~60 s/tick, with vision), raw replies logged.
+- [x] W8-1 one bad request / picture / midnight retry no longer loses or stalls the tick
+      (a corrupt or unsupported picture used to freeze the garden for good)
+- [x] W8-2 parser: markdown labels, one-line replies, zone names in MOVE, `（SILENT）`; copied menu slots ignored
+      (LFM3-VL really copies `pin_note:<贴纸条>`); "admire the place" no longer drops what you carry
+- [x] W8-3 extra context was inserted inside any text containing 规则; gossip rewrote "someone" to "sometwo"
+- [x] W8-4 pokes made during generation were never seen; 催工 did nothing to a resident playing hooky
+- [x] W8-5/6 zh: 12 town/mountain actions never counted as repeats; 捡石子 picked up whatever lay there
+- [x] W8-7 wage treats piled up without limit
+- [x] W8-8 repeated gallery verdicts; English action details in zh prompts
+- [x] W8-9 chronicle poems were dropped (both models write them on the lines below `POEM:`)
+- [x] W8-10 a failed model load stopped the background loop forever; whisper newlines
+
+### Known traps, not changed (design choices for the owner)
+- [ ] `_step_lock` is held during generation: whisper / goal / profile / urge requests wait for the whole tick
+      (fine at M4 speed, ~1 min with a slow backend)
+- [ ] Loop score tolerates staying put: two actions taken in turns stay under 0.6, so nobody is moved and the
+      boredom hint ("MOVE to …") is mostly ignored by 2B models
+- [ ] Habituation counts an action across places: the first `stretch` somewhere new can already be futile
+- [ ] Different residents repeat each other's short lines (echo guard only compares a speaker's own lines)
+- [ ] Weather, clock phase and some zone state values are English inside Chinese prompts
+- [ ] No auth on `/api/*` and the server binds 0.0.0.0: anyone on the LAN can steer the garden
+- [ ] [M4] Pull, run tests, restart. Check one midnight: chronicle card shows the poem
 
 ## Session log (Wave 8)
-- S10: started. Baseline: 111/111 tests pass on Linux.
+- S10: Linux (no MLX). 111 -> 141 tests. Real-model ticks on MiniCPM5-2B and LFM3-VL-2B GGUF (CPU), plus a live
+  uvicorn run against the latter. Nothing was run on MLX. One of my own fixes (W8-8) was shadowed by a later
+  assignment and passed the tests; the live run caught it. Gotcha: `pkill -f <pattern>` in a compound command
+  kills its own shell.

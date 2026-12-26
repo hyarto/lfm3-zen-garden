@@ -98,6 +98,12 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 7. **Never tell a 2B model "don't repeat" when code can decide.** Repeats become `futile_<kind>` events; the
    world's reply goes to `outcome:<id>` only, never into `last_action` (neighbours would parrot it).
    New offered actions need an entry in `world_rules.offered_key` if they are not free-form `observe` actions.
+9. **A model call can fail or take a minute.** In `step_once`: nothing that depends on a reply is written before
+   generation succeeded; zones and items are re-read afterwards; post-tick extras go through `_optional`; a
+   resident without a reply skips the turn. Make any new pre-generation step safe to run twice.
+10. **New menu entry or action keyword:** check the zh label too (it must resolve to the same `action_key`, and
+    must not match another verb in `ACTION_PATTERNS`, as 捡石子 once matched 捡).
+
 **Profiles and goals** (`residents.py`, `goals.py`, `static/profile.js`):
 - The prompt persona of the six seed residents comes from `intervention.FACETS`, not the DB. `residents.persona_edited`
   (bit 1 en, bit 2 zh) switches a language to the DB text; do the same for anything else keyed on seed ids.
