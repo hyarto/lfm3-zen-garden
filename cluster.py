@@ -35,6 +35,26 @@ WEATHER = {"humid": "mist", "thunder": "rain", "quiet": "starry"}
 
 def read_metrics(data) -> dict:
     """{temp: hottest, load: mean 0..1, images: highest} - missing ones are None."""
+    # First-class support for Box .16 Cluster Dashboard (/api/cluster)
+    if isinstance(data, dict) and isinstance(data.get("cluster"), dict) and "online_nodes" in data["cluster"]:
+        cl = data["cluster"]
+        # Use cluster-wide average NPU temp (falls back to hottest_temp_c) so 1 bursty box doesn't lock humid forever
+        temp = cl.get("win_avg_temp_npu")
+        if temp is None:
+            temp = cl.get("hottest_temp_c")
+        loads = [float(cl[k]) / 100.0 for k in ("cur_avg_cpu", "cur_avg_npu") if isinstance(cl.get(k), (int, float))]
+        load = round(max(loads), 3) if loads else None
+        imgs = None
+        g22 = cl.get("gpu22") or {}
+        fc = g22.get("feed_consumer") or {}
+        if isinstance(fc.get("session_generated"), (int, float)) and fc["session_generated"] > 0:
+            imgs = int(fc["session_generated"])
+        return {
+            "temp": round(float(temp), 1) if isinstance(temp, (int, float)) else None,
+            "load": load,
+            "images": imgs,
+        }
+
     found: dict[str, list[float]] = {k: [] for k in _KEYS}
 
     def walk(node, key=""):

@@ -13,7 +13,8 @@ import threading
 import urllib.request
 
 DEFAULT_URL = "http://192.168.124.16:18080/v1/images/generations"
-TIMEOUT = 90
+DEFAULT_SIZE = os.environ.get("ZEN_ILLUSTRATOR_SIZE", "512x512")
+TIMEOUT = int(os.environ.get("ZEN_ILLUSTRATOR_TIMEOUT", "240"))
 MAX_BYTES = 20 * 1024 * 1024
 
 
@@ -27,7 +28,7 @@ def image_prompt(chronicle: dict) -> str:
 
 
 def fetch_png(url: str, prompt: str, timeout: float = TIMEOUT) -> bytes:
-    body = json.dumps({"prompt": prompt, "size": "768x768", "response_format": "b64_json"}).encode()
+    body = json.dumps({"prompt": prompt, "size": DEFAULT_SIZE, "response_format": "b64_json"}).encode()
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         out = json.loads(r.read(MAX_BYTES * 2).decode())
