@@ -374,17 +374,28 @@
   }
 
   function bambooGrove(env) {
-    const g = env.ctx, t = env.t, windy = env.weather === 'breeze' || env.wet ? 2.2 : 1;
-    [[64, 512], [84, 530], [106, 504], [128, 524], [150, 540], [170, 514]].forEach(([x, base], i) => {
-      const top = base - 86 - (i * 29) % 30, sway = Math.sin(t * 1.2 + x) * 3 * windy;
+    const g = env.ctx, t = env.t, windy = env.weather === 'breeze' || env.wet ? 2.2 : 1, winter = env.season === 3;
+    // back to front: far canes are darker and thinner; each node carries a spray of narrow leaves
+    [[52, 500, 0], [96, 496, 0], [140, 502, 0], [178, 498, 0], [64, 522, 1], [112, 516, 1], [160, 524, 1], [84, 546, 2], [134, 550, 2]].forEach(([x, base, depth], i) => {
+      const top = base - 78 - depth * 12 - (i * 29) % 34, sway = Math.sin(t * 1.2 + x) * 3 * windy, lean = (noise(i + 3) - .5) * 16;
+      const cane = ['#3c6b4c', '#4f8659', '#69a066'][depth], leaf = winter ? ['#6f9180', '#88a894', '#a5bfae'][depth] : ['#416f48', '#578c52', '#74ab60'][depth];
       let px = x, py = base;
       for (let j = 1; j <= 5; j++) {
-        const k = j / 5, nx = x + sway * k * k, ny = base + (top - base) * k;
-        path(g, [[px, py], [nx, ny + 2]], i % 2 ? '#5f9a68' : '#4c8259', 5); path(g, [[nx - 3.5, ny + 1], [nx + 3.5, ny + 1]], '#b5d495', 1.6);
-        if (j > 1) for (const d of [-1, 1]) if ((i + j + d) % 3) ell(g, nx + d * 11, ny + 4 + d * 2, 11, 2.4, env.season === 3 ? '#8fb09a' : i % 2 ? '#76ad6c' : '#5c935e', d * .45 + Math.sin(t * 2 * windy + i + j) * .1);
+        const k = j / 5, nx = x + (sway + lean) * k * k, ny = base + (top - base) * k, w = (3 + depth) * (1 - k * .45);
+        path(g, [[px, py], [nx, ny + 2]], cane, w); path(g, [[nx - w * .7, ny + 1], [nx + w * .7, ny + 1]], '#a9c98c', 1.3);
+        if (j > 1) {
+          const d = (i + j) % 2 ? 1 : -1, wave = Math.sin(t * 2 * windy + i + j) * .1;
+          for (let m = 0; m < (j === 5 ? 6 : 3); m++) {
+            const ang = (j === 5 ? -Math.PI + m * Math.PI / 5 : (d > 0 ? 0 : Math.PI) + (m - 1) * .5) + wave + .25 * d;
+            const len = 8 + noise(i * 9 + j * 3 + m) * 7;
+            ell(g, nx + Math.cos(ang) * len * .9, ny + Math.sin(ang) * len * .5 + 3, len * .72, 1.7, leaf, ang * .6);
+          }
+        }
         px = nx; py = ny;
       }
+      if (winter) ell(g, px, py, 5, 2.4, '#eef3f5');
     });
+    for (const [x, y, h] of [[58, 538, 14], [150, 540, 18], [186, 522, 11]]) { poly(g, [[x - 4, y], [x, y - h], [x + 4, y]], '#8a6a44'); path(g, [[x, y - h], [x - 2, y - h * .4]], '#b9986a', 1); }
   }
 
   function jizoRow(env) {

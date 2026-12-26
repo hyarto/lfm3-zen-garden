@@ -41,6 +41,9 @@ PROPS = {
     "t_hens": ("workshop", "母鸡", "Hens", "母鸡们咯咯叫着扑腾起来。", "The hens flap and cluck.", ("item", "Brown Egg", "Warm, freckled, slightly indignant.")),
     "t_veg": ("workshop", "菜畦", "Vegetable plot", "菜畦里拔出一根胖萝卜。", "A fat radish comes up from the vegetable plot.", ("item", "Fat Radish", "Muddy, crisp and very pleased with itself.")),
     "t_mill": ("town_square", "水车", "Water mill", "水车忽然转得飞快，水花溅了一地。", "The water wheel suddenly spins fast and throws spray.", None),
+    "t_cart": ("town_square", "菜担车", "Produce cart", "货车上滚下一只青梨。", "A green pear rolls off the produce cart.", ("item", "Green Pear", "Crisp, with one leaf still on.")),
+    "t_sign": ("town_square", "路牌", "Signpost", "路牌吱呀转了半圈，指向一个没人听过的地方。", "The signpost creaks half round and points somewhere nobody has heard of.", None),
+    "t_roofcat": ("workshop", "屋顶的猫", "Roof cat", "屋顶上的黑猫伸了个懒腰，碰落一片瓦灰。", "The black cat on the roof stretches and dusts everyone below.", None),
     "t_boat": ("print_shop", "乌篷船", "Canal boat", "河里的乌篷船晃了晃，鸭子嘎嘎让开。", "The canal boat rocks and the ducks quack out of the way.", None),
     # ---- back mountain
     "m_rope": ("mountain_gate", "山门铃绳", "Gate bell", "有人摇了山门的铃绳，铃声顺着山路滚下去。", "Someone shakes the gate bell; it rolls down the mountain path.", None),
@@ -53,6 +56,9 @@ PROPS = {
     "m_egg": ("hot_spring", "温泉蛋篮", "Onsen egg basket", "温泉里的蛋篮提起来了，蛋刚刚好。", "The egg basket comes out of the spring, done just right.", ("item", "Onsen Egg", "Silky inside, still steaming.")),
     "m_jizo": ("hot_spring", "地藏石像", "Jizo statues", "有人给地藏石像系好了红围兜。", "Someone straightens the jizo statues' red bibs.", None),
     "m_shroom": ("mountain_gate", "山菌", "Wild mushrooms", "松根下采到一朵山菌。", "A wild mushroom is found under the pine roots.", ("item", "Wild Mushroom", "Brown cap, smells of pine resin.")),
+    "m_fisher": ("hot_spring", "溪边钓翁", "Old fisher", "溪边钓翁猛地一提竿，钓起一块圆石头。", "The old fisher yanks his rod and lands a round stone.", ("item", "Stream Pebble", "Smooth, striped, still wet from the creek.")),
+    "m_owl": ("stone_yard", "猫头鹰", "Owl", "木桩上的猫头鹰歪过头，咕——地叫了一声。", "The owl on the post tilts its head and hoots.", None),
+    "m_cairn": ("mountain_gate", "石塔", "Stone cairn", "有人往石堆上又添了一块，居然没倒。", "Someone adds a stone to the cairn. It holds.", None),
     "m_falls": ("", "飞瀑", "Waterfall", "瀑布忽然轰鸣，水雾里挂出一道小彩虹。", "The waterfall roars and a small rainbow hangs in the spray.", None),
 }
 

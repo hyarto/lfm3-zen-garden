@@ -233,6 +233,32 @@
   P('t_hens', 'town', 596, 500, { r: 34, lift: 8, fx: 'feathers', zh: '母鸡' });
   P('t_veg', 'town', 446, 508, { r: 46, lift: 8, fx: 'dust', zh: '菜畦' });
   P('t_mill', 'town', 697, 512, { r: 34, lift: 24, fx: 'splash', zh: '水车' });
+  P('t_cart', 'town', 622, 446, { r: 30, lift: 18, fx: 'leaves', zh: '菜担车', draw(g, env, k) {
+    shadow(g, 624, 448, 36, 8);
+    path(g, [[650, 430], [668, 422]], '#5b3f2c', 3); path(g, [[596, 437], [590, 447]], '#5b3f2c', 3);
+    poly(g, [[594, 424], [652, 424], [645, 440], [601, 440]], '#8a6445'); rect(g, 594, 424, 58, 3, '#b88a57');
+    for (let i = 0; i < 17; i++) { const x = 601 + (i % 7) * 7.4 + (i > 6 ? 3 : 0) + (i > 12 ? 4 : 0), y = 422 - (i > 6 ? 6 : 0) - (i > 12 ? 5 : 0) - bounce(k + i * .03) * 5; ell(g, x, y, 4.4, 4, ['#9fc04a', '#e88a34', '#c84a4a', '#7aa84a'][i % 4]); ell(g, x - 1.4, y - 1.4, 1.3, 1, 'rgba(255,255,230,.7)'); }
+    ell(g, 622, 441, 9, 9); stroke(g, '#4a3324', 3); for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI; path(g, [[622 - Math.cos(a) * 8, 441 - Math.sin(a) * 8], [622 + Math.cos(a) * 8, 441 + Math.sin(a) * 8]], '#4a3324', 1.1); }
+    snow(g, env, 622, 408, 16);
+  } });
+  P('t_sign', 'town', 300, 354, { r: 22, lift: 24, fx: 'spark', zh: '路牌', draw(g, env, k) {
+    shadow(g, 301, 356, 14, 4.5); path(g, [[300, 355], [300, 308]], '#5b3f2c', 4);
+    [[312, 1, '茶'], [323, -1, '山']].forEach(([y, d, s], i) => {
+      const w = Math.cos(k < 2 ? k * Math.PI * 3 : 0) * d;
+      g.save(); g.translate(300, y); g.scale(w || .05, 1); poly(g, [[-4, -5], [20, -5], [26, 0], [20, 5], [-4, 5]], i ? '#9a764e' : '#b08a5e'); g.restore();
+      text(g, s, 300 + w * 10, y + 3.4, 8, '#2f2016');
+    });
+    snow(g, env, 300, 306, 6);
+  } });
+  P('t_roofcat', 'town', 204, 318, { r: 18, lift: 6, fx: 'hearts', zh: '屋顶的猫', sort: 423, draw(g, env, k) {
+    const up = k < 2.5 ? Math.sin(k / 2.5 * Math.PI) * 7 : 0;
+    quad(g, [214, 317], [226, 314], [222, 304 - up + Math.sin(env.t * 2) * 3], '#2b2a30', 3.4);
+    ell(g, 206, 316 - up * .5, 11, 6 + up * .4, '#2b2a30');
+    const hx = 196, hy = 311 - up;
+    ell(g, hx, hy, 6, 5.4, '#2b2a30'); for (const d of [-1, 1]) poly(g, [[hx + d * 5.6, hy - 1], [hx + d * 4.4, hy - 9], [hx + d, hy - 4.6]], '#2b2a30');
+    const open = up || env.dark > .5 || Math.sin(env.t * .7) > .7;
+    for (const d of [-2.4, 2.4]) open ? ell(g, hx + d, hy, 1.1, 1.4, '#ffd84a') : path(g, [[hx + d - 1.2, hy], [hx + d + 1.2, hy]], '#d8d3c4', .8);
+  } });
   P('t_boat', 'town', 788, 340, { r: 30, lift: 4, fx: 'splash', zh: '乌篷船' });
 
   // ================================================================ back mountain
@@ -276,6 +302,33 @@
       g.beginPath(); g.ellipse(x, y - 7 * h, 7 * s, 5.5 * s, 0, Math.PI, TAU); g.closePath(); fill(g, '#8a5a34');
       ell(g, x - 2 * s, y - 9.5 * h, 2 * s, 1.2 * s, 'rgba(255,230,200,.45)'); snow(g, env, x, y - 11 * h, 5 * s, 1.8);
     });
+  } });
+  P('m_fisher', 'mountain', 622, 522, { r: 26, lift: 18, fx: 'splash', zh: '溪边钓翁', draw(g, env, k) {
+    const yank = k < 1.4 ? Math.sin(k / 1.4 * Math.PI) : 0, bob = Math.sin(env.t * 2.2) * 1.2;
+    K.rock(g, 626, 522, 17, 9, env.season);
+    poly(g, [[614, 518], [618, 498], [632, 498], [638, 518]], '#6a6f4a'); ell(g, 624, 493, 6.6, 6.4, '#eecaa4');
+    quad(g, [620, 496], [622, 504], [626, 497], '#e8e8e2', 2.6);
+    poly(g, [[610, 491], [624, 480], [638, 491]], '#c9a558'); path(g, [[610, 491], [638, 491]], '#8d6c33', 1.4);
+    const tip = [582 + yank * 14, 484 - yank * 20];
+    quad(g, [618, 506], [602, 488 - yank * 8], tip, '#c9b48a', 2);
+    const end = [574 + yank * 26, 526 + bob - yank * 56];
+    path(g, [tip, end], 'rgba(235,245,250,.75)', .8);
+    if (yank) ell(g, end[0], end[1] + 3, 5, 4, '#9ea497'); else { ell(g, end[0], end[1], 2.4, 2, '#d0503c'); K.ripples(g, end[0], end[1] + 2, env.t, 9, .7); }
+  } });
+  P('m_owl', 'mountain', 122, 424, { r: 20, lift: 28, fx: 'notes', zh: '猫头鹰', sort: 425, draw(g, env, k) {
+    shadow(g, 123, 426, 13, 4); rect(g, 117, 398, 11, 28, '#5b3f2c'); rect(g, 117, 398, 3, 28, '#7a5638'); ell(g, 122.5, 398, 6.4, 3, '#c9a474');
+    const tilt = k < 2.5 ? Math.sin(k * 5) * .35 : 0;
+    ell(g, 122, 387, 9, 11, '#8a6a48'); ell(g, 122, 390, 6, 7, '#d8c09a');
+    g.save(); g.translate(122, 376); g.rotate(tilt);
+    ell(g, 0, 0, 9.5, 8, '#8a6a48'); for (const d of [-1, 1]) { poly(g, [[d * 9, -2], [d * 8, -11], [d * 3, -6]], '#6e5036'); ell(g, d * 3.8, 0, 3.6, 3.6, '#f4ead0'); ell(g, d * 3.8, 0, env.dark > .5 || k < 3 ? 2 : 1.1, env.dark > .5 || k < 3 ? 2 : .6, '#2a1c14'); }
+    poly(g, [[-1.6, 2.4], [1.6, 2.4], [0, 5.6]], '#eea13a'); g.restore();
+    snow(g, env, 122, 366, 7);
+  } });
+  P('m_cairn', 'mountain', 362, 540, { r: 22, lift: 18, fx: 'dust', zh: '石塔', draw(g, env, k) {
+    const n = 4 + ((state?.props?.count?.m_cairn || 0) % 4);
+    shadow(g, 364, 542, 20, 6);
+    for (let i = 0, y = 537; i < n; i++) { const rx = 14 - i * 1.6, x = 362 + (noise(i + 2) - .5) * 4 + bounce(k + i * .05) * 3; ell(g, x, y, rx, 5 - i * .25, i % 2 ? '#8d9085' : '#a2a598'); ell(g, x - rx * .25, y - 1.6, rx * .45, 1.4, 'rgba(255,255,240,.3)'); y -= 8 - i * .4; }
+    snow(g, env, 362, 540 - n * 7.6, 6);
   } });
   P('m_falls', 'mountain', 432, 214, { r: 34, lift: 34, fx: 'rainbow', zh: '飞瀑' });
 
