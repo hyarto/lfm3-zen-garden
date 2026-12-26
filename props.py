@@ -101,8 +101,11 @@ class PropsMixin:
             self._set_zone(zone_id, key, value)
         elif effect[0] == "item":
             _, name, desc = effect
-            # one of each lying around at a time, so clicking cannot flood the garden
-            if not any(i["name"] == name and not i["holder_id"] for i in self.db.list_items()):
-                self.db.add_item(name, desc, zone, origin="gardener", tick=tick)
+            # small finds only: at most two lying in a zone, so they cannot crowd clues or crafted things out of the
+            # prompt (it lists the four newest items)
+            loose = [i for i in self.db.list_items() if not i["holder_id"]]
+            here = [i for i in loose if i["zone_id"] == zone and i["origin"] == "prop"]
+            if len(here) < 2 and not any(i["name"] == name for i in loose):
+                self.db.add_item(name, desc, zone, origin="prop", tick=tick)
                 return name
         return None

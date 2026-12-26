@@ -54,6 +54,9 @@ work.py            — jobs, shifts, settlement (pure rules), the shift prompt +
 eval_work.py       — real-model check of shift choices only (other turns are mocked to save quota)
 static/mapkit.js   — shared brushes (roofs, trees, rocks, water, sprite cache); load first
 static/town.js, mountain.js — art + anchors for 山下町 / 后山 (load before scene.js); static/work.js — map bar, 工作 tab
+static/garden.js   — garden art (window.ZEN_GARDEN: sky / background / animate / scene), same brushes as town and mountain
+static/details.js  — ambient life on town / mountain (passers-by, flags, leaping fish); wraps their map hooks
+props.py + static/props.js — clickable scenery: props.py decides the effect, props.js has position, art, hit circle
 static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
 static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
 eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
@@ -115,6 +118,12 @@ A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/
   - `POST /api/chronicle/now`, `POST /api/tts/speak_wav`
 - **No broken HTML inline event handlers**: Never interpolate arbitrary LLM text into `onclick='...'` strings (apostrophes like `Garden's` break the HTML attribute!). Use index lookups (`data-idx`, `onclick="fn(0)"`) or DOM event listeners.
 - **No heavy build toolchains required**: Keep the frontend directly servable by FastAPI from `static/` (vanilla JS/CSS or self-contained ES modules) so `./start_garden.sh` always works with zero `npm build` step, and avoid external CDN dependencies that fail on an offline LAN.
+
+**Adding a clickable object**: one `P('id', map, x, y, ...)` in `static/props.js` and one entry with the same id in
+`props.py` (`tests/test_props.py` checks the two match and that the zone is on that map). `(x, y)` is the foot;
+`r` / `lift` set the hit circle; give `draw` only for new objects. Keep them off the standing spots. The effect
+reaches residents through the one-slot `micro_event` line (once per tick per object) - do not add action ids for it.
+Script order matters: mapkit → town → mountain → garden → details → props → scene.
 
 **Map art contract** (`window.ZEN_MAPS.<id>`): `sky` + `background` are cached per phase / season / weather;
 `animate` runs under residents, `scene` returns `[sortY, draw]` sorted with them, `glow` runs after the night tint.

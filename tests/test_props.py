@@ -32,6 +32,16 @@ class PropTests(unittest.TestCase):
         self.assertIsNone(e.interact("g_pine")["item"])
         self.assertEqual([i["zone_id"] for i in e.db.list_items() if i["name"] == "Pine Needles"], ["tea_pavilion"])
 
+    def test_at_most_two_finds_lie_in_a_zone(self):
+        e = make_engine()
+        got = [e.interact(p)["item"] for p in ("t_dog", "t_hens", "t_veg")]
+        self.assertEqual(got, [None, "Brown Egg", "Fat Radish"])
+        e.db.add_item("Old Key", "", "workshop", origin="gardener")
+        self.assertEqual(sum(i["origin"] == "prop" for i in e.db.list_items()), 2)
+        e.db.set_kv("tick", int(e.db.get_kv("tick", 0)) + 1)
+        e.db.set_kv("props", {})
+        self.assertIsNone(e.interact("t_hens")["item"])
+
     def test_zone_state_bell_and_cat(self):
         e = make_engine()
         e.interact("g_fishfood")

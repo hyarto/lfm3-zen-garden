@@ -164,3 +164,11 @@ The **💼 工作** tab shows wallets, reputation, today's tally and the ledger,
 ## Roadmap & Ideas
 See **[ROADMAP.md](./ROADMAP.md)** for our curated design backlog across UI/Art direction, Agent Architecture & Long-Horizon Emergence, Multimodal Vision Loops, Ambient Soundscapes, and Platform Engineering!
 
+## Wave 6 — touch the world
+
+All three maps have clickable scenery (45 objects): ring the bronze bell, feed the koi, shake the old pine, pet Mochi,
+wake the yellow dog, fish the mountain stream. Hover shows what a thing is; a counter at the bottom right tracks what you
+have found. Pokes are real: residents in that zone notice on their next turn, and some objects drop an item they can pick up.
+
+New endpoint: `POST /api/gardener/interact {"prop": "g_bell"}` (ids in `props.py`).
+The garden itself was repainted (`static/garden.js`); the town and mountain gained passers-by and many small details.

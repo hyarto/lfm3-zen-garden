@@ -214,4 +214,14 @@ Plan (one commit + push each). Code decides what a click does; no new resident a
 - [x] W6-2 `static/props.js`: hover / click / particles / discovery counter + new objects on all three maps
 - [x] W6-3 `static/garden.js`: repaint the garden (ground, paths, wall, trees, pond, buildings) with mapkit brushes
 - [x] W6-4 town / mountain polish: `static/details.js` (passers-by, forecourts, flags, leaping fish, fireflies), new bamboo grove, 6 more clickables
-- [ ] W6-5 check day/night/rain/winter/phone, console, fps; docs (AGENTS / README)
+- [x] W6-5 check day/night/rain/winter/phone, console, fps; docs (AGENTS / README)
+
+### Next (verify on the M4)
+- [ ] [M4] Do residents actually mention what the Gardener poked (the `Just now:` line)? Tune lines in `props.py`
+- [ ] [M4] Dropped finds are capped at 2 per zone (`origin='prop'`); they never expire - check they don't get stale
+- [ ] [M4] Safari frame rate / fan noise with the richer art (headless Chromium: 60 fps on all three maps)
+
+## Session log (Wave 6)
+- S8: Linux, mock backend + headless Chromium (desktop, 390px, dusk rain, winter, autumn night). All clickables hit on
+  desktop and phone width, no console errors, 60 fps. Not run against a real model. `pkill -f uvicorn...` from the same
+  command line kills its own shell: restart the dev server from a script file.

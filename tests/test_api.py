@@ -24,6 +24,13 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(client.get(url).status_code, 200, url)
         self.assertEqual(client.post("/api/control/step").status_code, 200)
 
+    def test_interact(self):
+        r = client.post("/api/gardener/interact", json={"prop": "t_well"})
+        self.assertEqual((r.status_code, r.json()["id"]), (200, "t_well"))
+        props = client.get("/api/state").json()["props"]
+        self.assertGreaterEqual(props["count"]["t_well"], 1)
+        self.assertEqual(client.post("/api/gardener/interact", json={"prop": "nope"}).status_code, 404)
+
     def test_command(self):
         r = client.post("/api/gardener/command",
                         json={"text": "Make it rain and tell Chamian I left a mysterious letter at the bridge"})
