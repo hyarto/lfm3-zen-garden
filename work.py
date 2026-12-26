@@ -13,7 +13,8 @@ CATCH_CHANCE, CATCH_PENALTY = 0.25, 4
 DILIGENT_SHARE = 0.5  # of a shift spent working; a small model rarely manages much more
 STREAK_EVERY, STREAK_BONUS = 3, 8
 # how often code plants the idea of shirking; the model still chooses
-TIRED_TEMPTATION, HUNGRY_TEMPTATION_CUT = 0.3, 0.2
+# on MiniCPM5-2B (zh) a tempted turn never chose work and a keen one nearly always did: this is the dial
+BASE_TEMPTATION, TIRED_TEMPTATION, HUNGRY_TEMPTATION_CUT = 0.1, 0.3, 0.2
 HOOKY_SPOTS = ("hot_spring", "town_square", "koi_pond", "tea_pavilion", "rain_veranda")
 SHIFT_MARKS = ("WORK SHIFT", "现在是上工时间")  # every shift prompt carries one (tests, eval_work.py)
 
@@ -244,7 +245,7 @@ class WorkMixin:
             label, paid = VERDICTS[last["verdict"]][3 if zh else 2], last["pay"] + last["bonus"]
             memory = f"上一班你{label}，拿了 {paid} 文。" if zh else f"Last shift you {label} and got {paid} coins."
         urged = st["urged_day"] == day
-        chance = job["lazy"] + (TIRED_TEMPTATION if energy < 0.5 else 0) - (HUNGRY_TEMPTATION_CUT if st["hungry"] else 0)
+        chance = BASE_TEMPTATION + job["lazy"] + (TIRED_TEMPTATION if energy < 0.5 else 0) - (HUNGRY_TEMPTATION_CUT if st["hungry"] else 0)
         mood = []
         if st["hungry"]:
             mood.append("你没钱吃饭，很需要这份工钱。" if zh else "You are hungry and badly need this wage.")

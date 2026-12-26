@@ -54,5 +54,21 @@
       "slack": 2,
       "lazy": 5
     }
+  },
+  "after_closed_choice_zh": {
+    "at_post": {
+      "work": 20,
+      "lazy": 3,
+      "slack": 1
+    },
+    "away": {
+      "go": 3,
+      "truant": 2,
+      "skip": 1
+    }
+  },
+  "zh_tempted_at_post_10_calls": {
+    "slack": 5,
+    "lazy": 5
   }
 }
