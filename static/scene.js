@@ -34,7 +34,7 @@
   ];
 
   const canvas = document.getElementById('gardenCanvas');
-  // other maps live in maps.js; the garden is drawn here
+  // other maps live in town.js / mountain.js (brushes: mapkit.js); the garden is drawn here
   const others = window.ZEN_MAPS || {};
   window.curMap = window.curMap || 'garden';
   const mapOfZone = id => state?.zones.find(z => z.id === id)?.map || 'garden';
@@ -58,7 +58,7 @@
     col: ['#f27a2a', '#f7efe0', '#e4492f', '#f2b13a'][i % 4] }));
 
   let ctx2 = canvas.getContext('2d'), dpr = 1, last = 0, t = 0, dt = 0;
-  let cache = null, cacheKey = '', hover = null, rake = null, lastRake = null;
+  let cache = null, skyCache = null, cacheKey = '', hover = null, rake = null, lastRake = null;
   let amb = null; // smoothed ambient [r,g,b,darkness]
   const walk = {}; // id -> {zone, path, face, moving}
 
@@ -575,7 +575,12 @@
     amb = amb || target.slice();
     amb = amb.map((v, i) => v + (target[i] - v) * Math.min(1, dt * 1.2));
     g.globalCompositeOperation = 'multiply';
-    g.fillStyle = `rgb(${amb[0] | 0},${amb[1] | 0},${amb[2] | 0})`; g.fillRect(0, 60, W, H - 60);
+    const tint = `rgb(${amb[0] | 0},${amb[1] | 0},${amb[2] | 0})`;
+    if (others[window.curMap]) { // those maps have tall skies: fade the tint in instead of a hard edge at the garden wall
+      const sk = g.createLinearGradient(0, 0, 0, 150);
+      sk.addColorStop(0, `rgb(${(amb[0] + 255) / 2 | 0},${(amb[1] + 255) / 2 | 0},${(amb[2] + 255) / 2 | 0})`); sk.addColorStop(1, tint);
+      g.fillStyle = sk; g.fillRect(0, 0, W, H);
+    } else { g.fillStyle = tint; g.fillRect(0, 60, W, H - 60); }
     g.globalCompositeOperation = 'lighter';
     if (amb[3] > .05) {
       (others[window.curMap]?.lights || LIGHTS).forEach(([x, y, rad], i) => {
@@ -729,20 +734,33 @@
     dt = Math.min(.05, Math.max(0, (ts - last) / 1000 || 0)); last = ts; t = ts / 1000;
     resize();
     const phase = PHASE[state?.phase] ? state.phase : 'morning';
-    const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state, window.curMap].join();
+    const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state, window.curMap, wet()].join();
     const other = others[window.curMap];
-    const env = () => ({ t, dark: PHASE[phase][5], top: PHASE[phase][0], low: PHASE[phase][1], winter: seasonNow().zh === '冬', zoneState, ctx: ctx2 });
+    const env = () => ({ t, dt, dpr, ctx: ctx2, phase, zoneState, dark: PHASE[phase][5], top: PHASE[phase][0], low: PHASE[phase][1],
+      season: SEASON.indexOf(seasonNow()), winter: seasonNow().zh === '冬', wet: wet(), weather: state?.weather,
+      count: id => state?.residents.filter(r => r.zone_id === id && !walk[r.id]?.moving).length || 0 });
     if (key !== cacheKey) {
-      cache = cache || document.createElement('canvas');
-      cache.width = canvas.width; cache.height = canvas.height;
-      const g = cache.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); other ? other.background(g, env()) : paintBackground(g, phase); cacheKey = key;
+      const layer = (c, paint) => {
+        c = c || document.createElement('canvas');
+        c.width = canvas.width; c.height = canvas.height;
+        const g = c.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0); paint(g); return c;
+      };
+      cache = layer(cache, g => (other ? other.background(g, env()) : paintBackground(g, phase)));
+      if (other) skyCache = layer(skyCache, g => other.sky?.(g, env()));
+      cacheKey = key;
     }
-    ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.drawImage(cache, 0, 0);
+    ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    if (other) { // the sun and moon set behind the mountains: sky, then them, then the land
+      ctx2.drawImage(skyCache, 0, 0);
+      ctx2.setTransform(dpr, 0, 0, dpr, 0, 0); celestial(PHASE[phase][5]);
+      ctx2.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx2.drawImage(cache, 0, 0);
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx2.textAlign = 'center';
     const dark = PHASE[phase][5];
-    if (!other) pond(dark > .5);
+    if (other) other.animate?.(env()); else pond(dark > .5);
     if (state) { if (!other) rakeTrail(); stepWalkers(); if (!other) ecology(); }
     for (const [x, y, w, h] of other ? other.footprints : STRUCTURES) castShadow(ctx2, x, y, w, h);
     // painter's order: whatever is lower on screen is drawn later
@@ -766,6 +784,7 @@
     scene.sort((a, b) => a[0] - b[0]).forEach(s => s[1]());
     weather();
     light(dark, phase);
+    other?.glow?.(env());
     if (state) {
       clusterSky();
       for (const it of state.items) { // unfound clues and hand-made things catch the eye
@@ -774,7 +793,7 @@
           sparkle(at[0] - 30 + (it.id * 23) % 60, at[1] + 54, it.origin === 'clue' ? '150,220,255' : '255,214,110', it.id);
       }
     }
-    celestial(dark);
+    if (!other) celestial(dark);
     const v = ctx2.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 560);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.38)');
     ctx2.fillStyle = v; ctx2.fillRect(0, 0, W, H);

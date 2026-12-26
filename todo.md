@@ -192,8 +192,8 @@ Task: bring 山下町 and 后山 up to (and past) the garden's quality, with man
 Plan: split art into `static/mapkit.js` (shared brushes) + `static/town.js` + `static/mountain.js`;
 layered pipeline in `scene.js` for non-garden maps (sky → sun/moon → cached ground → animated water →
 y-sorted props + residents → weather → night tint → glow). No backend/prompt changes; anchors unchanged.
-- [ ] W5-1 mapkit + render layers (sky/back/animate/glow hooks, full-height night tint)
-- [ ] W5-2 town: four distinct shops, paved plaza, canal + bridge + watermill, props, animals, night glow
+- [x] W5-1 mapkit + render layers (sky/back/animate/glow hooks, full-height night tint)
+- [x] W5-2 town: four distinct shops, paved plaza, canal + bridge + watermill, props, animals, night glow
 - [ ] W5-3 mountain: layered peaks, waterfall + stream, quarry, terrace, gate, onsen, wildlife
 - [ ] W5-4 check seasons × phases × weather + phone, fps, console errors
 - [ ] W5-5 docs (AGENTS / README)
