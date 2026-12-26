@@ -124,6 +124,10 @@ New endpoints: `POST /api/gardener/mystery {"key": ""}` · `POST /api/control/cl
 ## Wave 3 — maps and jobs
 
 Three maps (switch above the canvas): the **Zen Garden**, the **Foothill Town** (山下町) and the **Back Mountain** (后山).
+
+The town has four distinct shopfronts, a paved square, a canal with ducks and a water mill, a vegetable plot and animals;
+the mountain has layered snow peaks, a waterfall and stream, the quarry derrick, a star terrace, a hot spring and wildlife.
+Both follow time of day, weather and season (lamps at night, puddles in rain, snow in winter).
 The six seed residents have jobs there. Guests and custom residents do not.
 
 | Resident | Workplace | Shift |

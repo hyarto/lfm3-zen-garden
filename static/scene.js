@@ -60,6 +60,7 @@
   let ctx2 = canvas.getContext('2d'), dpr = 1, last = 0, t = 0, dt = 0;
   let cache = null, skyCache = null, cacheKey = '', hover = null, rake = null, lastRake = null;
   let amb = null; // smoothed ambient [r,g,b,darkness]
+  let shownMap = window.curMap, fadeFrom = -1; // map switch fade
   const walk = {}; // id -> {zone, path, face, moving}
 
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -652,14 +653,15 @@
   // ---------------------------------------------------------------- labels and bubbles
   function labels() {
     const g = ctx, names = { sand_court: [218, 248], koi_pond: [548, 248], tea_pavilion: [396, 356], bamboo_path: [724, 388], book_hut: [142, 476], rain_veranda: [578, 510], noticeboard: [388, 154], gallery_easel: [752, 184] };
-    g.font = `11px ${SERIF}`;
+    const k = canvas.clientWidth < 560 ? 1.6 : 1;
+    g.font = `${11 * k}px ${SERIF}`;
     for (const z of state.zones) {
       const at = others[window.curMap] ? others[window.curMap].labels[z.id] : names[z.id];
       if (!at || !here(z.id)) continue;
-      const s = z.name_zh, w = g.measureText(s).width + 20;
-      box(g, at[0] - w / 2, at[1] - 9, w, 17, 3, 'rgba(24,20,16,.62)');
-      box(g, at[0] - w / 2 + 3, at[1] - 4, 6, 6, 1, '#b9493a');
-      g.fillStyle = '#f1e8d2'; g.fillText(s, at[0] + 4, at[1] + 3.5);
+      const s = z.name_zh, w = g.measureText(s).width + 20 * k, y = Math.min(at[1], H - 9 * k);
+      box(g, at[0] - w / 2, y - 9 * k, w, 17 * k, 3, 'rgba(24,20,16,.62)');
+      box(g, at[0] - w / 2 + 3 * k, y - 4 * k, 6 * k, 6 * k, 1, '#b9493a');
+      g.fillStyle = '#f1e8d2'; g.fillText(s, at[0] + 4 * k, y + 3.5 * k);
     }
   }
 
@@ -681,11 +683,12 @@
     for (const r of local) { // name tags
       const p = resPos[r.id];
       if (!p) continue;
-      g.font = `600 10.5px ${SANS}`;
-      const s = r.name_zh, w = g.measureText(s).width + 10;
-      box(g, p.x - w / 2, p.y + 18, w, 14, 7, 'rgba(18,16,14,.72)');
-      g.fillStyle = '#fbf6e8'; g.fillText(s, p.x, p.y + 28.5);
-      placed.push([p.x - w / 2, p.y + 18, w, 14]);
+      const k = canvas.clientWidth < 560 ? 1.5 : 1;
+      g.font = `600 ${10.5 * k}px ${SANS}`;
+      const s = r.name_zh, w = g.measureText(s).width + 10 * k;
+      box(g, p.x - w / 2, p.y + 18, w, 14 * k, 7 * k, 'rgba(18,16,14,.72)');
+      g.fillStyle = '#fbf6e8'; g.fillText(s, p.x, p.y + 18 + 10.5 * k);
+      placed.push([p.x - w / 2, p.y + 18, w, 14 * k]);
       const kind = events.find(e => e.resident_id === r.id && e.action_type !== 'reply')?.action_type;
       if (BADGE[kind]) {
         box(g, p.x + 9, p.y - 36, 18, 17, 8, 'rgba(253,248,234,.94)');
@@ -735,6 +738,7 @@
     resize();
     const phase = PHASE[state?.phase] ? state.phase : 'morning';
     const key = [phase, seasonNow().zh, zoneState('sand_court').sand, dpr, !!state, window.curMap, wet()].join();
+    if (window.curMap !== shownMap) { shownMap = window.curMap; fadeFrom = t; amb = null; }
     const other = others[window.curMap];
     const env = () => ({ t, dt, dpr, ctx: ctx2, phase, zoneState, dark: PHASE[phase][5], top: PHASE[phase][0], low: PHASE[phase][1],
       season: SEASON.indexOf(seasonNow()), winter: seasonNow().zh === '冬', wet: wet(), weather: state?.weather,
@@ -797,6 +801,7 @@
     const v = ctx2.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 560);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.38)');
     ctx2.fillStyle = v; ctx2.fillRect(0, 0, W, H);
+    if (t - fadeFrom < .45 && fadeFrom >= 0) { ctx2.fillStyle = `rgba(14,18,16,${1 - (t - fadeFrom) / .45})`; ctx2.fillRect(0, 0, W, H); }
     if (state) {
       labels(); bubbles();
       ctx2.textAlign = 'left'; ctx2.font = `12px ${SERIF}`; ctx2.fillStyle = 'rgba(245,238,220,.85)';

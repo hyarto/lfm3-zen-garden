@@ -152,7 +152,7 @@
 
   // ---------------------------------------------------------------- architecture
   function roof(g, cx, eave, w, h, col, winter) { // curved tiled roof; eave = y of the eave line
-    const half = w / 2, top = eave - h, ridge = w * .3;
+    const half = w / 2, top = eave - h, ridge = w * .3, f = Math.min(1, w / 115); // f: flourishes shrink on small roofs
     const shape = () => {
       g.beginPath(); g.moveTo(cx - half - 7, eave - 6);
       g.quadraticCurveTo(cx - ridge - 8, eave - h * .28, cx - ridge, top);
@@ -171,10 +171,10 @@
     }
     for (let y = top + 9; y < eave; y += 9) path(g, [[cx - half - 8, y], [cx + half + 8, y]], 'rgba(0,0,0,.14)', 1);
     g.restore();
-    for (let k = -half + 14; k <= half - 14; k += 8) ell(g, cx + k, eave + .5 - (1 - (k / half) ** 2) * 2.5, 2.6, 2.4, '#20272b');
-    rr(g, cx - ridge - 4, top - 5, ridge * 2 + 8, 7, 2, '#252d32');
-    rect(g, cx - ridge - 2, top - 4, ridge * 2 + 4, 1.5, 'rgba(255,255,255,.16)');
-    for (const d of [-1, 1]) poly(g, [[cx + d * (ridge + 2), top - 5], [cx + d * (ridge + 9), top - 12], [cx + d * (ridge + 7), top + 2]], '#252d32');
+    for (let k = -half + 14; k <= half - 14; k += 8) ell(g, cx + k, eave + .5 - (1 - (k / half) ** 2) * 2.5, 2.6 * f, 2.4 * f, '#20272b');
+    rr(g, cx - ridge - 4 * f, top - 5 * f, ridge * 2 + 8 * f, 7 * f, 2 * f, '#252d32');
+    rect(g, cx - ridge - 2 * f, top - 4 * f, ridge * 2 + 4 * f, 1.5 * f, 'rgba(255,255,255,.16)');
+    for (const d of [-1, 1]) poly(g, [[cx + d * (ridge + 2 * f), top - 5 * f], [cx + d * (ridge + 9 * f), top - 12 * f], [cx + d * (ridge + 7 * f), top + 2 * f]], '#252d32');
     if (winter) {
       g.beginPath(); g.moveTo(cx - ridge - 2, top - 4); g.lineTo(cx + ridge + 2, top - 4);
       for (let i = 0; i <= 10; i++) { const x = cx + ridge * 1.5 - i * ridge * .3; g.quadraticCurveTo(x + ridge * .15, top + h * .55 + (i % 2) * 5, x, top + h * .36); }

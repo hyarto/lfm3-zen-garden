@@ -52,7 +52,8 @@ tests/fakes.py     — local HTTP stand-ins for the LAN services
 maps.py            — map list, town/mountain zones; zone→map is code (no DB column)
 work.py            — jobs, shifts, settlement (pure rules), the shift prompt + WorkMixin; work actions bypass habituation/loop checks
 eval_work.py       — real-model check of shift choices only (other turns are mocked to save quota)
-static/maps.js     — art + anchors for non-garden maps (load before scene.js); static/work.js — map bar, 工作 tab
+static/mapkit.js   — shared brushes (roofs, trees, rocks, water, sprite cache); load first
+static/town.js, mountain.js — art + anchors for 山下町 / 后山 (load before scene.js); static/work.js — map bar, 工作 tab
 static/scene.js    — the whole canvas renderer (replaces window.drawGarden / updateTargets; 880x540 logical, HiDPI)
 static/audio.js, explore.js, explore.css — UI layers that wrap functions in index.html
 eval_emergence.py  — headless metrics;  tests/ — MLX-free unit + API tests
@@ -95,7 +96,7 @@ Bump `engine.version` after any visible state change so SSE clients refresh.
 chosen by code (ready / tempted). Do not fold it back into the garden prompt: there a 2B model ignored its shift.
 Every id in `AT_POST` / `AWAY` must be understood by `work_intent` (tested in `tests/test_work.py`).
 
-A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/art in `static/maps.js`.
+A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/art in `static/town.js` or `mountain.js`.
    The prompt lists only the current map, one hub per other map and the workplace — keep it that way.
 
 8. **Measure before and after** prompt/world changes: `eval_emergence.py --seed 7 --db run.sqlite3` (see todo.md S4).
@@ -114,6 +115,16 @@ A new zone needs: an entry in `maps.py` (zone, actions, map) and anchors/labels/
   - `POST /api/chronicle/now`, `POST /api/tts/speak_wav`
 - **No broken HTML inline event handlers**: Never interpolate arbitrary LLM text into `onclick='...'` strings (apostrophes like `Garden's` break the HTML attribute!). Use index lookups (`data-idx`, `onclick="fn(0)"`) or DOM event listeners.
 - **No heavy build toolchains required**: Keep the frontend directly servable by FastAPI from `static/` (vanilla JS/CSS or self-contained ES modules) so `./start_garden.sh` always works with zero `npm build` step, and avoid external CDN dependencies that fail on an offline LAN.
+
+**Map art contract** (`window.ZEN_MAPS.<id>`): `sky` + `background` are cached per phase / season / weather;
+`animate` runs under residents, `scene` returns `[sortY, draw]` sorted with them, `glow` runs after the night tint.
+Put rich static structures in `ZK.sprite(...)` (keyed by name + dpr + season; add anything else the art depends on
+to the key). Art must never depend on `Math.random` per frame. Keep the standing spots (anchor ±100 x, +0..75 y)
+free of props drawn in front of them.
+
+Checking art without a Mac: mock server, headless Chromium, rewrite `/api/state` (phase, weather, `sim_day`,
+resident zones), abort `/api/stream`, set `window.curMap`, screenshot `#gardenCanvas`. Look at day, night, rain,
+winter and a 390px phone.
 
 ### E. Optional LAN Integrations (Must Fail Gracefully)
 - **`FEED16_URL`** (`http://192.168.124.16:18090`): Optional 24h image feed used by `/api/gardener/drop_from_feed`.

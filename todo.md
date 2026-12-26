@@ -195,7 +195,14 @@ y-sorted props + residents → weather → night tint → glow). No backend/prom
 - [x] W5-1 mapkit + render layers (sky/back/animate/glow hooks, full-height night tint)
 - [x] W5-2 town: four distinct shops, paved plaza, canal + bridge + watermill, props, animals, night glow
 - [x] W5-3 mountain: layered peaks, waterfall + stream, quarry, terrace, gate, onsen, wildlife
-- [ ] W5-4 check seasons × phases × weather + phone, fps, console errors
-- [ ] W5-5 docs (AGENTS / README)
+- [x] W5-4 check seasons × phases × weather + phone, fps, console errors
+- [x] W5-5 docs (AGENTS / README)
 Screenshot recipe (no Mac): mock server on :18300, then headless Chromium with `/api/state` rewritten
 (phase / weather / sim_day / resident zones) and `/api/stream` aborted; set `window.curMap`.
+
+## Session log (Wave 5)
+- S7: Wave 5 done on Linux (mock backend, headless Chromium: day / dawn / dusk / night, rain, winter, autumn,
+  390px phone; no console errors, ~50-60 fps). `static/maps.js` replaced by `mapkit.js` + `town.js` + `mountain.js`.
+  Also: bigger name tags / place labels on phones (all maps), short fade on map switch. 91/91 tests pass.
+- [ ] [M4] Check frame rate / fan noise in Safari on the Air with the town and mountain open
+- [ ] Ideas: bring the garden up with the same mapkit (it now looks plainest at the edges); clickable scenery
