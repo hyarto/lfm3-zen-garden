@@ -64,6 +64,16 @@ class ChineseMenuTest(unittest.TestCase):
         self.assertEqual(next(i for i in engine.db.list_items() if i["id"] == clue)["holder_id"], "")
         self.assertEqual(engine._intent("捡石子", "bamboo_path"), "observe:collect pebble")
 
+    def test_chinese_action_details_are_chinese(self):
+        engine = make_engine()
+        engine.set_lang("zh")
+        res = engine.find_resident("moqian")
+        engine.db.add_item("石子", "", res["zone_id"])
+        zones = {z["id"]: z for z in engine.db.list_zones()}
+        for action, start in (("pin_note: 勺子丢了", "贴了纸条"), ("捡起石子", "捡起了"), ("放下石子", "把")):
+            detail = engine._apply_action(res, res["zone_id"], action, "", zones, engine.db.list_items(), {}, 1, 1)[1]
+            self.assertTrue(detail.startswith(start), detail)
+
     def test_chinese_pins_are_signed_in_chinese(self):
         engine = make_engine()
         engine.set_lang("zh")

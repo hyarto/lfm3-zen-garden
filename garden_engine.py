@@ -744,11 +744,11 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
             wanted = self._goal_wants(res["id"], kind)
             if wanted:  # physical limits (cold pot, wrong place) still apply
                 state, thirst = {**state, "koi_fed": False}, 1.0
-            result, en, zh = world_rules.habituate(
+            result, en, cn = world_rules.habituate(
                 kind, 0 if wanted else times, state, thirst, target_zone, self.rng)
-            note = zh if self.db.get_kv("lang", "en") == "zh" else en
+            note = cn if zh else en
             if result != "ok":
-                self.db.set_kv(f"outcome:{res['id']}", {"tick": tick, "en": en, "zh": zh})
+                self.db.set_kv(f"outcome:{res['id']}", {"tick": tick, "en": en, "zh": cn})
         if result == "futile":
             act_type = world_rules.FUTILE + kind
             act_detail = f"{action_raw[:60]} — {note}"
