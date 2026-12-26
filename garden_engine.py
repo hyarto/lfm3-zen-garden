@@ -293,7 +293,8 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
             elif m := re.match(_FIELD.format("MOVE|移动|去向"), part, re.I):
                 move = _zone_in(_clean_line(m.group(1)), valid_zones) or move
             elif m := re.match(_FIELD.format("ACTION|动作|行动"), part, re.I):
-                action = _clean_line(m.group(1)) or action
+                # "pick_up:<Wooden Tea Ladle>": the menu's brackets copied around a real value
+                action = _clean_line(re.sub(r"[<>＜＞]", "", m.group(1))) or action
             elif m := re.match(_FIELD.format("SAY|发言|说话"), part, re.I):
                 say = _clean_line(m.group(1))
                 say = "" if is_silence(say) else say

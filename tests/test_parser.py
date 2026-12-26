@@ -26,6 +26,9 @@ class ReplyShapeTest(unittest.TestCase):
         self.assertEqual(parse("MOVE: tea_pavilion, then koi_pond")["target_zone"], "tea_pavilion")
         self.assertEqual(parse("MOVE: stay (not the koi_pond)")["target_zone"], "sand_court")
 
+    def test_menu_brackets_are_removed_from_actions(self):
+        self.assertEqual(parse("ACTION: pick_up:<Wooden Tea Ladle>")["action"], "pick_up:Wooden Tea Ladle")
+
     def test_silence_variants(self):
         for said in ("（SILENT）", "SILENT（不想说话）", "(silent)", "[SILENT]", "沉默。"):
             self.assertEqual(parse(f"SAY: {said}")["say"], "", said)
