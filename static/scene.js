@@ -770,6 +770,7 @@
     // painter's order: whatever is lower on screen is drawn later
     const scene = other ? other.scene(env()) : [[124, noticeboard], [140, easel], [300, () => bamboo(true)], [320, teaPavilion], [352, () => bamboo(false)], [420, () => bookHut(dark)], [432, veranda]];
     if (state) {
+      scene.push(...window.ZenProps.entries(env()));
       state.residents.forEach((r, i) => { const p = resPos[r.id]; if (p && here(r.zone_id)) scene.push([p.y + 14, () => figure(r, p, i)]); });
       if (here(state.cat_zone)) scene.push([mochiPos().y + 7, mochi]);
       for (const it of state.items) {
@@ -789,6 +790,7 @@
     weather();
     light(dark, phase);
     other?.glow?.(env());
+    if (state) window.ZenProps.glows(env());
     if (state) {
       clusterSky();
       for (const it of state.items) { // unfound clues and hand-made things catch the eye
@@ -803,7 +805,7 @@
     ctx2.fillStyle = v; ctx2.fillRect(0, 0, W, H);
     if (t - fadeFrom < .45 && fadeFrom >= 0) { ctx2.fillStyle = `rgba(14,18,16,${1 - (t - fadeFrom) / .45})`; ctx2.fillRect(0, 0, W, H); }
     if (state) {
-      labels(); bubbles();
+      labels(); window.ZenProps.overlay(env(), canvas.clientWidth < 560); bubbles();
       ctx2.textAlign = 'left'; ctx2.font = `12px ${SERIF}`; ctx2.fillStyle = 'rgba(245,238,220,.85)';
       ctx2.fillText(`${seasonNow().zh} · 第 ${state.sim_day} 日 · ${state.sim_time}`, 12, H - 12);
     }
@@ -811,11 +813,22 @@
   }
   window.drawGarden = frame;
 
+  const pointer = e => {
+    const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, y = (e.clientY - b.top) * H / b.height;
+    const who = state.residents.find(r => here(r.zone_id) && resPos[r.id] && Math.hypot(x - resPos[r.id].x, y - resPos[r.id].y) < 22)?.id || null;
+    return { who, prop: who ? null : window.ZenProps.hit(x, y, b.width < 560) }; // people come before things
+  };
   canvas.addEventListener('pointermove', e => {
     if (!state) return;
-    const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, y = (e.clientY - b.top) * H / b.height;
-    hover = state.residents.find(r => here(r.zone_id) && resPos[r.id] && Math.hypot(x - resPos[r.id].x, y - resPos[r.id].y) < 22)?.id || null;
-    canvas.style.cursor = hover ? 'pointer' : 'default';
+    const { who, prop } = pointer(e);
+    hover = who;
+    window.ZenProps.hover(e.pointerType === 'touch' ? null : prop?.id);
+    canvas.style.cursor = who || prop ? 'pointer' : 'default';
   });
-  canvas.addEventListener('pointerleave', () => { hover = null; });
+  canvas.addEventListener('click', e => { // residents are handled in index.html
+    const prop = state && pointer(e).prop;
+    if (prop) window.ZenProps.poke(prop);
+  });
+  canvas.addEventListener('pointerleave', () => { hover = null; window.ZenProps.hover(null); });
+  window.mochiPos = () => (state ? mochiPos() : null);
 })();

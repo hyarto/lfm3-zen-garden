@@ -16,6 +16,10 @@ class WhisperReq(BaseModel):
     gift: str = Field("", max_length=60)
 
 
+class InteractReq(BaseModel):
+    prop: str = Field(..., max_length=40)
+
+
 class CommandReq(BaseModel):
     text: str = Field(..., max_length=400)
 
@@ -94,6 +98,13 @@ def build_router(engine, db) -> APIRouter:
             elif a["type"] == "whisper":
                 a["reply"] = whisper(a["resident_id"], a["message"][:240])["say"]
         return {"ok": True, "actions": actions}
+
+    @router.post("/api/gardener/interact")
+    def gardener_interact(req: InteractReq):
+        try:
+            return {"ok": True, **engine.interact(req.prop)}
+        except KeyError:
+            raise HTTPException(404, "Nothing there")
 
     @router.post("/api/gardener/mystery")
     def gardener_mystery(req: MysteryReq):

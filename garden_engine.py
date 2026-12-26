@@ -27,6 +27,7 @@ from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speake
 from ecology import EcologyMixin, craft_intent
 from garden_db import GardenDB
 from mysteries import MysteryMixin
+from props import PropsMixin
 from work import JOBS, WorkMixin
 
 ZONES_SEED = [
@@ -310,7 +311,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
     }
 
 
-class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin):
+class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin, PropsMixin):
     def __init__(self, db: GardenDB, runner, tts_url: str = "http://192.168.124.15:18090"):
         self.db = db
         self.runner = runner
@@ -323,6 +324,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin):
         self._bootstrap_if_empty()
         self.rng = random.Random()
         self.version = 0  # bumped on every visible change (drives SSE)
+        self._props_lock = threading.Lock()
         self.illustrator = None  # set by the server (optional LAN image model)
         self.barometer = None  # set by the server (optional homelab telemetry)
         self.thinking = os.environ.get("ZEN_THINKING", "0") == "1"
@@ -1337,6 +1339,7 @@ class GardenEngine(SocialMixin, MysteryMixin, EcologyMixin, WorkMixin):
             "projects": self.db.query("SELECT * FROM projects"),
             "rituals": self.db.query("SELECT * FROM rituals"),
             "micro_event": self.db.get_kv("micro_event"),
+            "props": self.props_state(),
             "ecology": self.ecology(),
             "cluster": self.barometer.status() if self.barometer else {"enabled": False},
             "mystery": self.mystery(),
