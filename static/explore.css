@@ -36,6 +36,9 @@ body.ambient .canvas-wrap { border: 0; box-shadow: none; }
 .work-link { align-self: flex-start; font-size: 11.5px; padding: 2px 8px; }
 .rep-bar { height: 4px; border-radius: 3px; background: #121716; overflow: hidden; }
 .rep-bar i { display: block; height: 100%; background: var(--jade); }
+.map-bar button { white-space: nowrap; }
+@media (max-width: 480px) { .map-bar button { font-size: 12px; padding-left: 4px; padding-right: 4px; gap: 3px; } }
+.work-now { font-size: 12px; font-weight: 600; }
 .tag.duty-on { color: var(--amber); border-color: rgba(251,191,36,.4); }
 .tabs { flex-wrap: wrap; }
 .tabs .tab { white-space: nowrap; }

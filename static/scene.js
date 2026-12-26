@@ -43,7 +43,7 @@
   for (const m of Object.values(others)) Object.assign(AT, m.at);
   const slotsFor = id => SLOTS[id] || [[-30, 34], [30, 36], [0, 52], [-66, 24], [64, 26], [4, 16]];
   const hubFor = id => others[mapOfZone(id)]?.hub || HUB;
-  const BADGE = { work: '⚒️', slack_off: '🐟', nap_on_job: '💤', commute: '🏃', skip_work: '🙅', shift_report: '📋' };
+  const BADGE = { work: '⚒️', slack_off: '🐟', nap_on_job: '💤', commute: '🏃', skip_work: '🙅', play_hooky: '🎈', shift_report: '📋' };
   const JOB_POSE = { chamian: 'pour', shizhou: 'tinker', fengling: 'tinker', moqian: 'write', shuyu: 'write', xingchi: 'write' };
   const rand = (seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647)(1234);
   const R = (a, b) => a + rand() * (b - a);

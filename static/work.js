@@ -4,6 +4,16 @@
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
   const DUTY = { on: '上班中', before: '今天有班', off: '下班 / 休息', holiday: '园丁给假', suspended: '停工中' };
   const VERDICT = { diligent: '勤恳 👍', slacker: '摸鱼 🐟', lazy: '偷懒 💤', skipped: '请假没去 🙅', absent: '旷工 ❌' };
+  // what they are doing about today's shift, right now
+  const NOW = { work: '⚒️ 正在认真干活', slack_off: '🐟 正在摸鱼', nap_on_job: '💤 正在偷懒打盹' };
+  function liveStatus(r, w) {
+    if (w.duty !== 'on') return '';
+    if (w.shift?.truant) return '🎈 翘班中';
+    if (w.shift?.skipped) return '🙅 请假了';
+    if (r.zone_id !== w.zone) return '❓ 还没到岗';
+    const ev = events.find(e => e.resident_id === r.id && NOW[e.action_type] && e.tick === state.tick);  // global in index.html
+    return NOW[ev?.action_type] || '📍 已到岗';
+  }
   const zoneName = id => state.zones.find(z => z.id === id)?.name_zh || id;
   const mapOf = id => state.zones.find(z => z.id === id)?.map || 'garden';
 
@@ -43,7 +53,8 @@
   let paneSig = '';
   window.renderWork = function () {
     if (!state?.work) return;
-    const sig = JSON.stringify([state.work, state.work_log?.[0]?.id, state.residents.map(r => r.zone_id)]);
+    const sig = JSON.stringify([state.work, state.work_log?.[0]?.id,
+      state.residents.map(r => [r.zone_id, liveStatus(r, state.work[r.id] || {})])]);
     if (sig === paneSig) return;
     paneSig = sig;
     const cards = [];
@@ -66,6 +77,8 @@
       inner.style.width = `${w.rep}%`;
       bar.append(inner);
       card.append(head, place, meta, money, bar);
+      const now = liveStatus(r, w);
+      if (now) card.insertBefore(el('div', 'work-now', now), place);
       if (w.shift) {
         const s = w.shift;
         card.append(el('div', 'ev-thought', `本班：干活 ${s.work} · 摸鱼 ${s.slack} · 偷懒 ${s.lazy} · 缺勤 ${s.absent}${s.caught ? ` · 被抓 ${s.caught}` : ''}${s.skipped ? ' · 已请假' : ''}`));
