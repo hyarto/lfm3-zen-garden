@@ -134,10 +134,9 @@ class MysteryMixin:
                                                    "text": ev["say"][:160]}])[-6:]
         found = sum(bool(c["found_by"]) for c in m["clues"])
         age = tick - m["start_tick"]
+        self.db.set_kv("mystery", m)  # keep this tick's finds even if the verdict call below fails
         if age >= MAX_TICKS or (found == len(m["clues"]) and age >= MIN_TICKS):
             out.append(self._resolve_mystery(m, day, tick, lang))
-        else:
-            self.db.set_kv("mystery", m)
         return [e for e in out if e]
 
     @staticmethod

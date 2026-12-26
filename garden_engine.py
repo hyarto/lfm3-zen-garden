@@ -24,7 +24,7 @@ import maps
 import work
 import world_rules
 from goals import GoalMixin
-from engine_social import GALLERY_ZONE, SocialMixin, speaker_names, strip_speaker
+from engine_social import GALLERY_ZONE, SocialMixin, is_silence, speaker_names, strip_speaker
 from residents import RosterMixin
 from ecology import EcologyMixin, craft_intent
 from garden_db import GardenDB
@@ -261,7 +261,6 @@ def move_target(action: str, valid_zones: set[str]) -> Optional[str]:
 _DECOR = re.compile(r"^[\s>#*\-•]+|\*\*|__(?=\W|$)")
 _INLINE_FIELD = re.compile(r"(?<=\S)[ \t]+(?=(?:MOVE|ACTION|SAY)\s*[:：])")
 _FIELD = r"^(?:{})\s*[:：]\s*(.*)$"
-_SILENT_SAY = ("", "silent", "none", "nothing", "沉默", "无", "-")
 
 
 def _zone_in(text: str, valid_zones: set[str]) -> Optional[str]:
@@ -297,10 +296,7 @@ def parse_resident_reply(raw: str, valid_zones: set[str], cur_zone: str) -> dict
                 action = _clean_line(m.group(1)) or action
             elif m := re.match(_FIELD.format("SAY|发言|说话"), part, re.I):
                 say = _clean_line(m.group(1))
-                # "（SILENT）", "SILENT (keeps to herself)" are silence too
-                core = re.sub(r"[（(\[【][^）)\]】]*[）)\]】]", "", say).strip(" .。!！")
-                if core.lower() in _SILENT_SAY or say.strip("（()）[]【】 .。").lower() in _SILENT_SAY:
-                    say = ""
+                say = "" if is_silence(say) else say
             else:
                 first = first or _clean_line(part)
 
@@ -984,9 +980,9 @@ class GardenEngine(GoalMixin, RosterMixin, SocialMixin, MysteryMixin, EcologyMix
                                         for k in ("last_action", "last_say")), outcome, lang == "zh")
                     if done:
                         extra += done + "\n"
-                    if extra:
-                        prompt = prompt.replace("Rules:" if lang != "zh" else "规则", extra + ("Rules:" if lang != "zh" else "规则"), 1) \
-                            if ("Rules:" if lang != "zh" else "规则") in prompt else extra + prompt
+                    if extra:  # before the rules block; a memory or notice may mention rules too, so take the last
+                        head, mark, tail = prompt.rpartition("\n规则：" if lang == "zh" else "\nRules: ")
+                        prompt = f"{head}\n{extra.rstrip()}{mark}{tail}" if mark else extra + prompt
                     if v_item is not None:
                         if v_item["origin"] == "chronicle":  # real model: without this it only praises the scenery
                             prompt += (f"\n这幅画画的是你和邻居们（{v_item['description']}）。别描述风景。"

@@ -158,6 +158,8 @@ class OpenAIRunner:
                                      data=json.dumps(body).encode(), headers=headers, method="POST")
         out = self._post(req)
         text = out["choices"][0]["message"].get("content") or ""
+        if "<think>" in text and "</think>" not in text:  # ran out of tokens while reasoning
+            return ""
         return text.split("</think>", 1)[-1].strip()
 
     def generate_batch_text(self, prompts, max_tokens=120, temp=0.85, top_p=0.92, enable_thinking=False):

@@ -13,7 +13,14 @@ from snapshot import render_zone
 
 GALLERY_ZONE = "gallery_easel"
 VOTE_QUORUM = 3
-_SILENT = ("", "silent", "none", "(silent)", "沉默", "无", "-")
+_SILENT = ("", "silent", "none", "nothing", "沉默", "无", "-")
+_BRACKETS = "（()）[]【】"
+
+
+def is_silence(line: str) -> bool:
+    """"SILENT", "（SILENT）", "SILENT (keeps to herself)" and friends."""
+    core = re.sub(r"[（(\[【][^）)\]】]*[）)\]】]", "", line).strip(" .。!！")
+    return core.lower() in _SILENT or line.strip(_BRACKETS + " .。!！").lower() in _SILENT
 
 
 def strip_speaker(line: str, names: tuple = ()) -> str:
@@ -34,10 +41,10 @@ def _one_line(raw: str, names: tuple = ()) -> str:
     for line in (raw or "").splitlines():
         if re.match(r"^\s*(?:THOUGHT|MOVE|ACTION|内心独白|移动|动作)\s*[:：]", line, re.I):
             continue  # a small model sometimes answers in the 4-line tick format
-        line = re.sub(r"^(?:SAY|REPLY|发言|回复)\s*[:：]\s*", "", line.strip(), flags=re.I)
+        line = re.sub(r"^(?:SAY|REPLY|发言|回复)\s*[:：]\s*", "", line.replace("**", "").strip(), flags=re.I)
         line = strip_speaker(line.strip("\"'`“”<> "), names).strip("\"'`“”<> ")
         if line:
-            return "" if line.lower().rstrip(".。") in _SILENT else line[:220]
+            return "" if is_silence(line) else line[:220]
     return ""
 
 
@@ -139,7 +146,9 @@ class SocialMixin:
             goal = self._goal_prompt(res, lang == "zh")
             if goal:
                 prompt = goal + "\n" + prompt
-            texts, _ = self.runner.generate_batch_text([prompt], max_tokens=60, temp=0.8, enable_thinking=False)
+            # the gift and the memory stand even if the reply is lost (a retry would give the gift twice)
+            texts = self._optional("whisper reply", lambda: self.runner.generate_batch_text(
+                [prompt], max_tokens=60, temp=0.8, enable_thinking=False)[0])
             reply = _one_line(texts[0] if texts else "", speaker_names(self.db.list_residents()))
             self.db.add_memory(res_id, sim_clock(tick)[0], f"The Gardener whispered: {said}"[:200],
                                kind="whisper", salience=0.9)

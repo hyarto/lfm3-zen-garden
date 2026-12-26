@@ -67,11 +67,14 @@ GOSSIP_ZH = "听"
 
 def distort(text: str, rng: random.Random) -> str:
     """One small telephone-game change."""
-    hits = [(a, b) for a, b in _DRIFT if a in text]
+    def pattern(word: str) -> str:  # English whole words only: "someone" is not "some two"
+        return rf"\b{word.strip()}\b" if word.isascii() else word
+
+    hits = [(a, b) for a, b in _DRIFT if re.search(pattern(a), text)]
     if not hits:
         return text
     a, b = rng.choice(hits)
-    return text.replace(a, b, 1)
+    return re.sub(pattern(a), b.strip(), text, count=1)
 
 
 def make_gossip(memories: list[dict], speaker_name: str, lang: str, rng: random.Random):

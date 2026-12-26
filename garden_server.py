@@ -25,6 +25,7 @@ from garden_api import build_router
 from garden_db import GardenDB
 from garden_engine import GardenEngine, SPEED_INTERVALS, WEATHERS
 from illustrator import Illustrator
+from residents import one_line
 from runner_backends import create_runner
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -121,6 +122,11 @@ def get_drop_image(filename: str):
     return FileResponse(p)
 
 
+def check_zone(zone_id: str):
+    if zone_id not in {z["id"] for z in db.list_zones()}:
+        raise HTTPException(400, "Unknown zone")
+
+
 class SpeedReq(BaseModel):
     speed: str
 
@@ -159,7 +165,10 @@ def set_weather(req: WeatherReq):
 
 @app.post("/api/control/step")
 def manual_step():
-    return engine.step_once()
+    try:
+        return engine.step_once()
+    except OSError as e:  # model server down or timing out; the tick will be retried
+        raise HTTPException(502, f"Model backend error: {e}")
 
 
 class BellReq(BaseModel):
@@ -179,7 +188,7 @@ class NoteReq(BaseModel):
 
 @app.post("/api/gardener/note")
 def gardener_note(req: NoteReq):
-    txt = req.content.strip()
+    txt = one_line(req.content)  # prompts are line-based
     if not txt:
         raise HTTPException(400, "Note content required")
     tick = int(db.get_kv("tick", 0))
@@ -197,11 +206,12 @@ class DropItemReq(BaseModel):
 
 @app.post("/api/gardener/drop_item")
 def gardener_drop_item(req: DropItemReq):
-    name = req.name.strip()
+    name = one_line(req.name)[:60]
     if not name:
         raise HTTPException(400, "Item name required")
+    check_zone(req.zone_id)
     tick = int(db.get_kv("tick", 0))
-    item_id = db.add_item(name, req.description.strip(), req.zone_id, origin="gardener", tick=tick)
+    item_id = db.add_item(name, one_line(req.description)[:200], req.zone_id, origin="gardener", tick=tick)
     return {"ok": True, "item_id": item_id}
 
 
@@ -212,6 +222,7 @@ async def gardener_drop_photo(
     description: str = Form("A photo left on the stone table by the Gardener."),
     file: UploadFile = File(...),
 ):
+    check_zone(zone_id)
     raw = await file.read()
     if not raw or len(raw) > 15 * 1024 * 1024:
         raise HTTPException(400, "Empty or oversized image")
@@ -228,8 +239,8 @@ async def gardener_drop_photo(
         f.write(raw)
     tick = int(db.get_kv("tick", 0))
     item_id = db.add_item(
-        name.strip() or "Mysterious Photograph",
-        description.strip() or "A photo left by the Gardener.",
+        one_line(name)[:60] or "Mysterious Photograph",
+        one_line(description)[:200] or "A photo left by the Gardener.",
         zone_id,
         origin="gardener_photo",
         image_path=full_path,
@@ -245,6 +256,7 @@ class DropFeedPhotoReq(BaseModel):
 @app.post("/api/gardener/drop_from_feed")
 def gardener_drop_from_feed(req: DropFeedPhotoReq):
     """Cross-cluster magic: fetch the latest keeper image from Box .16 24h Feed and drop it into the garden for LFM3-VL-2B residents to see!"""
+    check_zone(req.zone_id)
     try:
         seq, full_path = fetch_postcard(FEED16_URL, DROPS_DIR)
         tick = int(db.get_kv("tick", 0))
@@ -265,7 +277,10 @@ def gardener_drop_from_feed(req: DropFeedPhotoReq):
 
 @app.post("/api/chronicle/now")
 def chronicle_now():
-    ch = engine.generate_chronicle_now()
+    try:
+        ch = engine.generate_chronicle_now()
+    except OSError as e:
+        raise HTTPException(502, f"Model backend error: {e}")
     return {"ok": True, "chronicle": ch}
 
 
