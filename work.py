@@ -402,9 +402,12 @@ class WorkMixin:
                 st["coins"] -= TREAT_COST
                 line += "；顺手买了包桂花糕" if zh else "; bought a box of osmanthus cakes"
                 mood = "happy"
-                self.db.add_item("桂花糕" if zh else "Osmanthus Cakes",
-                                 f"{name}领工钱后买的点心。" if zh else f"A treat {name} bought with wages.",
-                                 zone_id=job["zone"], origin="garden", tick=tick)
+                # one box per shop: uneaten ones piling up would push clues out of the prompt's item list
+                if not any(i["name"] in ("桂花糕", "Osmanthus Cakes") and i["zone_id"] == job["zone"]
+                           and not i["holder_id"] for i in self.db.list_items()):
+                    self.db.add_item("桂花糕" if zh else "Osmanthus Cakes",
+                                     f"{name}领工钱后买的点心。" if zh else f"A treat {name} bought with wages.",
+                                     zone_id=job["zone"], origin="garden", tick=tick)
             self._save_work(res["id"], st)
 
             zone = zones_map[job["zone"]]

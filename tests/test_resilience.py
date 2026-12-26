@@ -123,6 +123,17 @@ class ResilienceTest(unittest.TestCase):
         offers, _ = engine._work_offers(engine.find_resident("chamian"), 1, 7)
         self.assertIn("go_to_work", [o[0] for o in offers])
 
+    def test_wage_treats_do_not_pile_up(self):
+        engine = make_engine()
+        zones = {z["id"]: z for z in engine.db.list_zones()}
+        for day in (1, 2, 4):
+            state = engine.work_state("chamian")
+            state.update(coins=100, shift={"day": day, "work": 3, "slack": 0, "lazy": 0, "absent": 0, "travel": 0,
+                                           "skipped": False, "truant": False, "caught": 0})
+            engine._save_work("chamian", state)
+            engine._settle_shifts([engine.find_resident("chamian")], zones, day, 23, day, "zh")
+        self.assertEqual(sum(i["name"] == "桂花糕" for i in engine.db.list_items()), 1)
+
     def test_one_lost_reply_only_skips_that_resident(self):
         engine = make_engine()
 
