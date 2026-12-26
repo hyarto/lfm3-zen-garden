@@ -138,7 +138,7 @@ Code decides what follows (numbers live at the top of `work.py`):
 
 | Shift verdict | Reputation | Pay (of 12) |
 |---|---|---|
-| diligent (60%+ of the ticks worked) | +6, bonus 8 coins every 3rd in a row | 12 |
+| diligent (half or more of the ticks worked) | +6, bonus 8 coins every 3rd in a row | 12 |
 | slacker | −3 | 7 |
 | lazy (mostly napping) | −8 | 3 |
 | called off (`skip_work`) | −6 | 0 |

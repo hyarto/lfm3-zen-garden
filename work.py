@@ -10,6 +10,7 @@ START_COINS, START_REP = 20, 60
 WAGE, UPKEEP, TREAT_AT, TREAT_COST = 12, 6, 45, 15
 PROBATION_REP, REHIRE_REP, SUSPEND_DAYS = 30, 35, 2
 CATCH_CHANCE, CATCH_PENALTY = 0.25, 4
+DILIGENT_SHARE = 0.5  # of a shift spent working; a small model rarely manages much more
 STREAK_EVERY, STREAK_BONUS = 3, 8
 # how often code plants the idea of shirking; the model still chooses
 TIRED_TEMPTATION, HUNGRY_TEMPTATION_CUT = 0.3, 0.2
@@ -20,13 +21,15 @@ SHIFT_MARKS = ("WORK SHIFT", "现在是上工时间")  # every shift prompt carr
 AT_POST = {
     "work": ("do the job properly: full pay", "认真干活：拿全工钱"),
     "slack_off": ("fool around and gossip: less pay, the boss may catch you", "摸鱼闲聊：扣工钱，可能被抓"),
-    "nap": ("sneak a nap: you feel rested, pay is badly docked", "偷懒打盹：能回体力，扣得很多"),
+    "nap": ("doze off on the job: most of your wage is lost", "偷懒打盹：工钱大半没了"),
 }
 AWAY = {
     "go_to_work": ("walk to your workplace and start the shift", "动身去上工"),
     "skip_work": ("send word that you are not coming: no pay, reputation drops a little", "请假不去：没工钱，口碑小降"),
     "play_hooky": ("say nothing and go have fun: no pay, reputation drops a lot", "翘班去玩：没工钱，口碑大降"),
 }
+# without this line a small model on MiniCPM5-2B picked nap about half the time
+READY = ("You feel awake and want today's full wage.", "你今天精神不错，想把工钱挣足。")
 TEMPTATIONS = {  # (at_post) -> lines code may slip into the prompt
     True: (("Your eyelids are heavy and a nap sounds wonderful.", "你眼皮直打架，特别想眯一会儿。"),
            ("You are bored of this job today and itching to gossip.", "今天干活特别没劲，你只想找人闲扯。")),
@@ -103,7 +106,7 @@ def new_shift(day: int) -> dict:
 
 def judge(shift: dict) -> str:
     total = shift["work"] + shift["slack"] + shift["lazy"] + shift["absent"]
-    if total and shift["work"] >= total * 0.6:
+    if total and shift["work"] >= total * DILIGENT_SHARE:
         return "diligent"
     if shift["skipped"]:
         return "skipped"
@@ -251,6 +254,8 @@ class WorkMixin:
             mood.append("园丁正盯着你，催你好好上工。" if zh else "The Gardener is watching and urging you to work.")
         elif self.rng.random() < chance:
             mood.append(self.rng.choice(TEMPTATIONS[at_post])[1 if zh else 0])
+        elif energy >= 0.4:
+            mood.append(READY[1 if zh else 0])
         options = list((AT_POST if at_post else AWAY).items())
         self.rng.shuffle(options)  # small models favour whatever is listed first
         menu = "\n".join(f"- {k} = {v[1 if zh else 0]}" for k, v in options)

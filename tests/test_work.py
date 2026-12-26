@@ -54,9 +54,13 @@ class Rules(unittest.TestCase):
         low, rep = work.settle({**work.initial_state(), "rep": 20}, {**work.new_shift(1), "work": 9}, 1)
         self.assertEqual(rep["pay"], work.WAGE // 2)
 
-    def test_half_a_shift_is_paid_for(self):
+    def test_hours_worked_are_paid_even_in_a_bad_shift(self):
+        _, rep = work.settle(work.initial_state(), {**work.new_shift(1), "work": 3, "lazy": 5}, 1)
+        self.assertEqual((rep["verdict"], rep["pay"]), ("lazy", round(work.WAGE * 3 / 8)))
+
+    def test_half_a_shift_counts_as_diligent(self):
         _, rep = work.settle(work.initial_state(), {**work.new_shift(1), "work": 4, "lazy": 4}, 1)
-        self.assertEqual((rep["verdict"], rep["pay"]), ("lazy", work.WAGE // 2))
+        self.assertEqual((rep["verdict"], rep["pay"]), ("diligent", work.WAGE))
 
     def test_every_job_zone_is_off_the_garden_map(self):
         ids = {z["id"] for z in ZONES_SEED}
