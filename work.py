@@ -95,6 +95,9 @@ def settle(state: dict, shift: dict, day: int) -> tuple[dict, dict]:
     st = dict(state)
     verdict = judge(shift)
     rep_delta, share, _, _ = VERDICTS[verdict]
+    total = shift["work"] + shift["slack"] + shift["lazy"] + shift["absent"]
+    if verdict in ("slacker", "lazy") and total:  # hours actually worked are never paid below their share
+        share = max(share, shift["work"] / total)
     pay = round(WAGE * share)
     probation = st["rep"] < PROBATION_REP
     if probation:
@@ -208,10 +211,14 @@ class WorkMixin:
             if at_post:
                 parsed["target_zone"] = self._somewhere_new(res, {"town_square", "tea_pavilion", "hot_spring"})
             return "skip"
-        if intent == "go" or (intent in ("work", "slack") and not at_post and not skipped
-                              and (intent == "slack" or re.search(r"\bwork|上工|干活", parsed["action"], re.I))):
+        # 2B often says "work" and fills MOVE with somewhere else: the stated choice wins
+        meant = intent in ("work", "slack") and (
+            at_post or intent == "slack" or re.search(r"\bwork|上工|干活", parsed["action"], re.I))
+        if intent == "go" or (meant and not skipped) or (meant and at_post):
             parsed["target_zone"] = job["zone"]
-            return "travel" if not at_post else "work"
+            if not at_post:
+                return "travel"
+            return "slack" if intent == "slack" else "work"
         if parsed["target_zone"] != job["zone"]:
             return "lazy" if intent == "lazy" else "absent"
         if not at_post:

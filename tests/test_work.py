@@ -54,6 +54,10 @@ class Rules(unittest.TestCase):
         low, rep = work.settle({**work.initial_state(), "rep": 20}, {**work.new_shift(1), "work": 9}, 1)
         self.assertEqual(rep["pay"], work.WAGE // 2)
 
+    def test_half_a_shift_is_paid_for(self):
+        _, rep = work.settle(work.initial_state(), {**work.new_shift(1), "work": 4, "lazy": 4}, 1)
+        self.assertEqual((rep["verdict"], rep["pay"]), ("lazy", work.WAGE // 2))
+
     def test_every_job_zone_is_off_the_garden_map(self):
         ids = {z["id"] for z in ZONES_SEED}
         for job in work.JOBS.values():
@@ -90,6 +94,13 @@ class Engine(unittest.TestCase):
         self.assertGreater(st["coins"], work.START_COINS)
         self.assertEqual(len(self.last(engine, "chamian", "shift_report")), 1)
         self.assertTrue(engine.db.query("SELECT * FROM work_log WHERE resident_id='chamian'"))
+
+    def test_saying_work_beats_a_stray_move(self):
+        engine = self.scripted("go_to_work")
+        self.run_until(engine, 3)
+        engine.runner.action, engine.runner.move = "work", "koi_pond"
+        self.run_until(engine, 12)
+        self.assertEqual(engine.work_state("chamian")["last"]["verdict"], "diligent")
 
     def test_ignoring_the_shift_is_absence(self):
         engine = self.scripted("daydream")

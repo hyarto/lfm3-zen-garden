@@ -144,6 +144,8 @@ Code decides what follows (numbers live at the top of `work.py`):
 | called off (`skip_work`) | −6 | 0 |
 | never showed up | −14, the boss pins a note | 0 |
 
+Hours actually worked are never paid below their share. An explicit `work` at the post beats a stray `MOVE`.
+
 Also: slacking or napping at the post risks being caught (−4). Reputation under 30 halves the pay; at 0 the resident is
 suspended for two days. Living costs 6 coins at midnight, or the resident goes hungry. Work drains energy, naps and free
 time restore it. Rich residents buy cakes. Unworked jobs pile up crates beside the workplace.
