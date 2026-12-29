@@ -252,6 +252,7 @@ class HybridRunner:
         self.text_runner.load_model()
         mem = self.text_runner._poll_local_mem_mb()
         if mem > 0:
+            self.text_runner.stats["peak_mem_mb"] = mem
             self.stats["peak_mem_mb"] = mem
         self.loaded = True
 
