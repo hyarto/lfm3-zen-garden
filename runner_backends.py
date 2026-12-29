@@ -99,14 +99,17 @@ class OpenAIRunner:
     """OpenAI-compatible remote backend (A/B arena, or non-Mac hosts)."""
 
     def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 0,
-                 extra_body: dict | None = None, retries: int = 3, backoff: float = 2.0, rpm: int = 0):
+                 extra_body: dict | None = None, think_extra_body: dict | None = None,
+                 retries: int = 3, backoff: float = 2.0, rpm: int = 0, max_workers: int = 6):
         self.base_url = base_url.rstrip("/")
         self.model_name = model
         self.api_key = api_key
         self.timeout = timeout or float(os.environ.get("ZEN_REMOTE_TIMEOUT", "90"))
         self.extra_body = extra_body or {}
+        self.think_extra_body = think_extra_body or {}
         self.retries, self.backoff = retries, backoff
         self.rpm = rpm
+        self.max_workers = max(1, int(max_workers))
         self._sent: list[float] = []
         self._pace_lock = threading.Lock()
         self.loaded = False
@@ -148,9 +151,14 @@ class OpenAIRunner:
                     raise
             time.sleep(wait)
 
-    def _chat(self, content, max_tokens, temp, top_p) -> str:
+    def _chat_with_usage(self, content, max_tokens, temp, top_p, enable_thinking=False) -> tuple[str, int]:
+        extra = dict(self.extra_body)
+        mt = max_tokens
+        if enable_thinking and self.think_extra_body:
+            extra.update(self.think_extra_body)
+            mt = max(mt, 380)
         body = {"model": self.model_name, "messages": [{"role": "user", "content": content}],
-                "max_tokens": max_tokens, "temperature": temp, "top_p": top_p, **self.extra_body}
+                "max_tokens": mt, "temperature": temp, "top_p": top_p, **extra}
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -158,9 +166,27 @@ class OpenAIRunner:
                                      data=json.dumps(body).encode(), headers=headers, method="POST")
         out = self._post(req)
         text = out["choices"][0]["message"].get("content") or ""
+        comp_toks = int((out.get("usage") or {}).get("completion_tokens") or 0)
         if "<think>" in text and "</think>" not in text:  # ran out of tokens while reasoning
-            return ""
-        return text.split("</think>", 1)[-1].strip()
+            return "", comp_toks
+        return text.split("</think>", 1)[-1].strip(), comp_toks
+
+    def _chat(self, content, max_tokens, temp, top_p, enable_thinking=False) -> str:
+        text, _ = self._chat_with_usage(content, max_tokens, temp, top_p, enable_thinking=enable_thinking)
+        return text
+
+    def _poll_local_mem_mb(self) -> float:
+        """Read phys_footprint_gb from a local fermion serve /health endpoint if available."""
+        try:
+            health_url = re.sub(r"/v1/?$", "", self.base_url) + "/health"
+            with urllib.request.urlopen(health_url, timeout=1.5) as r:
+                h = json.loads(r.read().decode())
+            gb = h.get("phys_footprint_gb") or h.get("resident_gb")
+            if isinstance(gb, (int, float)) and gb > 0:
+                return round(float(gb) * 1024.0, 1)
+        except Exception:
+            pass
+        return 0.0
 
     def generate_batch_text(self, prompts, max_tokens=120, temp=0.85, top_p=0.92, enable_thinking=False):
         if not prompts:
@@ -170,33 +196,98 @@ class OpenAIRunner:
 
         def one(prompt):
             try:
-                return self._chat(prompt, max_tokens, temp, top_p)
+                return self._chat_with_usage(prompt, max_tokens, temp, top_p, enable_thinking=enable_thinking)
             except Exception as e:  # one lost reply must not throw away the others
                 errors.append(e)
-                return ""
+                return "", 0
 
-        with ThreadPoolExecutor(max_workers=min(6, len(prompts))) as ex:
-            texts = list(ex.map(one, prompts))
+        with ThreadPoolExecutor(max_workers=min(self.max_workers, len(prompts))) as ex:
+            results = list(ex.map(one, prompts))
+        texts = [r[0] for r in results]
+        tot_toks = sum(r[1] for r in results)
         if len(errors) == len(prompts):
             raise errors[0]
         if errors:
             print(f"[zen-garden] {len(errors)}/{len(prompts)} requests failed: {errors[0]}", flush=True)
         dt = round(time.time() - t0, 2)
+        tps = round(tot_toks / dt, 1) if dt > 0 and tot_toks > 0 else 0.0
         self.loaded = True
         self.stats["batches"] += 1
         self.stats["prompts"] += len(prompts)
         self.stats["last_batch_s"] = dt
-        return texts, {"wall_s": dt, "tps": 0.0}
+        self.stats["last_tps"] = tps
+        mem = self._poll_local_mem_mb()
+        if mem > 0:
+            self.stats["peak_mem_mb"] = mem
+        return texts, {"wall_s": dt, "tps": tps}
 
     def generate_vision(self, prompt, image_path, max_tokens=130, temp=0.75, enable_thinking=False):
         mime = mimetypes.guess_type(image_path)[0] or "image/png"
         with open(image_path, "rb") as f:
             url = f"data:{mime};base64,{base64.b64encode(f.read()).decode()}"
         t0 = time.time()
-        text = self._chat([{"type": "text", "text": prompt},
-                           {"type": "image_url", "image_url": {"url": url}}], max_tokens, temp, 0.92)
+        text, toks = self._chat_with_usage(
+            [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": url}}],
+            max_tokens, temp, 0.92, enable_thinking=enable_thinking,
+        )
+        dt = round(time.time() - t0, 2)
+        tps = round(toks / dt, 1) if dt > 0 and toks > 0 else 0.0
         self.stats["vision_calls"] += 1
-        return text, {"wall_s": round(time.time() - t0, 2), "tps": 0.0}
+        return text, {"wall_s": dt, "tps": tps}
+
+
+class HybridRunner:
+    """Dual-brain runner: fast text brain (e.g. Neutrino-2 26.4B via fermion serve) + lazy MLX Vision eyes (LFM3-VL-2B)."""
+
+    def __init__(self, text_runner: OpenAIRunner, vision_factory):
+        self.text_runner = text_runner
+        self._vision_factory = vision_factory
+        self._vision_runner = None
+        self._vision_lock = threading.Lock()
+        self.model_name = f"{text_runner.model_name} + LFM3-VL"
+        self.loaded = False
+        self.stats = _new_stats()
+
+    def load_model(self):
+        self.text_runner.load_model()
+        mem = self.text_runner._poll_local_mem_mb()
+        if mem > 0:
+            self.stats["peak_mem_mb"] = mem
+        self.loaded = True
+
+    def _get_vision(self):
+        with self._vision_lock:
+            if self._vision_runner is None:
+                vr = self._vision_factory()
+                vr.load_model()
+                self._vision_runner = vr
+            return self._vision_runner
+
+    def _sync_stats(self):
+        ts = self.text_runner.stats
+        self.stats["batches"] = ts["batches"]
+        self.stats["prompts"] = ts["prompts"]
+        self.stats["last_batch_s"] = ts["last_batch_s"]
+        self.stats["last_tps"] = ts["last_tps"]
+        v_mem = self._vision_runner.stats.get("peak_mem_mb", 0.0) if self._vision_runner else 0.0
+        self.stats["peak_mem_mb"] = round(ts.get("peak_mem_mb", 0.0) + v_mem, 1)
+
+    def generate_batch_text(self, prompts, max_tokens=120, temp=0.85, top_p=0.92, enable_thinking=False):
+        texts, info = self.text_runner.generate_batch_text(
+            prompts, max_tokens=max_tokens, temp=temp, top_p=top_p, enable_thinking=enable_thinking
+        )
+        self.loaded = True
+        self._sync_stats()
+        return texts, info
+
+    def generate_vision(self, prompt, image_path, max_tokens=130, temp=0.75, enable_thinking=False):
+        vr = self._get_vision()
+        text, info = vr.generate_vision(
+            prompt, image_path, max_tokens=max_tokens, temp=temp, enable_thinking=enable_thinking
+        )
+        self.stats["vision_calls"] += 1
+        self._sync_stats()
+        return text, info
 
 
 def create_runner(model_path: str, backend: str = ""):
@@ -209,8 +300,25 @@ def create_runner(model_path: str, backend: str = ""):
             os.environ.get("ZEN_REMOTE_MODEL", "local-model"),
             os.environ.get("OPENAI_API_KEY", ""),
             extra_body=json.loads(os.environ.get("ZEN_REMOTE_EXTRA_BODY") or "{}"),
+            think_extra_body=json.loads(os.environ.get("ZEN_REMOTE_THINK_BODY") or "{}"),
             rpm=int(os.environ.get("ZEN_REMOTE_RPM") or 0),
+            max_workers=int(os.environ.get("ZEN_REMOTE_WORKERS") or 6),
         )
+    if backend == "hybrid":
+        text_runner = OpenAIRunner(
+            os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:18301/v1"),
+            os.environ.get("ZEN_REMOTE_MODEL", "neutrino-2"),
+            os.environ.get("OPENAI_API_KEY", ""),
+            timeout=float(os.environ.get("ZEN_REMOTE_TIMEOUT", "120")),
+            extra_body=json.loads(os.environ.get("ZEN_REMOTE_EXTRA_BODY") or '{"reasoning_effort": "none"}'),
+            think_extra_body=json.loads(os.environ.get("ZEN_REMOTE_THINK_BODY") or '{"reasoning_effort": "low"}'),
+            rpm=int(os.environ.get("ZEN_REMOTE_RPM") or 0),
+            max_workers=int(os.environ.get("ZEN_REMOTE_WORKERS") or 2),
+        )
+        def _make_vision():
+            from model_runner import LFMRunner
+            return LFMRunner(model_path)
+        return HybridRunner(text_runner, _make_vision)
     if backend == "mlx":
         from model_runner import LFMRunner  # imports MLX; Apple Silicon only
         return LFMRunner(model_path)

@@ -9,4 +9,6 @@ server.pid
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
-
+.venv-fermion/
+neutrino.log
+neutrino.pid

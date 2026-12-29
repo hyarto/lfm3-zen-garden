@@ -69,6 +69,28 @@ class CoreTests(unittest.TestCase):
             self.assertFalse(t.is_alive(), "deadlock")
             self.assertEqual(got[0][0], ["ok"])
 
+    def test_hybrid_runner_routes_text_and_lazy_vision(self):
+        from runner_backends import HybridRunner, MockRunner
+        text_mock = MockRunner(seed=1)
+        text_mock._poll_local_mem_mb = lambda: 5600.0
+        vis_created = []
+        def make_vis():
+            v = MockRunner(seed=2)
+            v.stats["peak_mem_mb"] = 1800.0
+            vis_created.append(v)
+            return v
+        hr = HybridRunner(text_mock, make_vis)
+        hr.load_model()
+        self.assertEqual(len(vis_created), 0)  # vision stays unloaded until needed
+        texts, _ = hr.generate_batch_text(["hello", "world"])
+        self.assertEqual(len(texts), 2)
+        self.assertEqual(len(vis_created), 0)
+        vtxt, _ = hr.generate_vision("describe", "fake.png")
+        self.assertTrue(bool(vtxt))
+        self.assertEqual(len(vis_created), 1)
+        self.assertEqual(hr.stats["vision_calls"], 1)
+        self.assertGreater(hr.stats["peak_mem_mb"], 7000.0)
+
 
 if __name__ == "__main__":
     unittest.main()
